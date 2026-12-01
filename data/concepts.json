@@ -50,7 +50,7 @@
     "look_for": [
       "RST from a device that is not the server",
       "FIN without ACK before data is complete",
-      "Streams that never close and age out in Zeek as OTH or SF with no FIN"
+      "Streams that never close and age out in Zeek as S1 (established, never closed) or OTH (seen mid-stream, no SYN)"
     ],
     "filters": [
       "tcp.flags.fin == 1",
@@ -97,17 +97,23 @@
     "title": "DNS anatomy and tunneling metrics",
     "body": [
       "A DNS message has a 12-byte header (ID, flags, four counts), then question, answer, authority, and additional sections. The QR bit distinguishes query from response, and RCODE carries the outcome. Names are sequences of length-prefixed labels, and a label can be up to 63 bytes while a full name can reach 253 characters on the wire.",
-      "Tunneling shows up as a shape, not a single packet. Measure label length, the count of unique subdomains per parent domain, the proportion of TXT or NULL queries, and the entropy of labels. Benign CDN and telemetry domains also produce many unique subdomains, so compare against a baseline for the same parent before acting."
+      "Tunneling shows up as a shape, not a single packet. Measure label length, the count of unique subdomains per parent domain, the proportion of TXT or NULL queries, and the entropy of labels. Benign CDN and telemetry domains also produce many unique subdomains, so compare against a baseline for the same parent before acting.",
+      "DNS moves to TCP for truncated responses (TC bit set, often after EDNS0 fallback), zone transfers (AXFR, IXFR), and some tunneling tools. Over TCP every message carries a 2-byte length prefix, so the transaction ID sits at payload bytes 2 and 3 and the flags at bytes 4 and 5. Any byte-offset filter written for UDP is off by two on TCP, and a udp port 53 filter misses this traffic entirely."
     ],
     "look_for": [
       "One parent domain with thousands of unique labels in an hour",
       "Queries with high character entropy and consistent length",
-      "Responses far larger than the requester's typical answer size"
+      "Responses far larger than the requester's typical answer size",
+      "TCP port 53 sessions from a workstation, which rarely needs zone transfers"
     ],
     "filters": [
       "dns.qry.type == 16",
       "len(dns.qry.name) > 50",
-      "dns.flags.rcode == 3"
+      "dns.flags.rcode == 3",
+      "tcp.port == 53 && dns"
+    ],
+    "bpf": [
+      "tcp port 53 and tcp[((tcp[12] & 0xf0) >> 2) + 4] & 0x80 = 0"
     ]
   },
   {
@@ -199,6 +205,30 @@
     "bpf": [
       "tcp[tcpflags] & (tcp-syn|tcp-ack) == tcp-syn",
       "tcp port 80 or (vlan and tcp port 80)"
+    ]
+  },
+  {
+    "id": "ipv6-basics",
+    "title": "IPv6 on the wire and in BPF",
+    "body": [
+      "The IPv6 header is a fixed 40 bytes with no header length field and no checksum. Next header (byte 6) names what follows, and hop limit (byte 7) replaces TTL with the same default values. Fragmentation and options move into extension headers, each with its own next-header field, so the upper-layer protocol can sit at a variable offset.",
+      "In BPF, ip matches IPv4 only, and so do bare offset expressions such as tcp[tcpflags] or udp[10]. A SYN filter written for IPv4 silently misses every IPv6 connection, and libpcap rejects ip6 and tcp[...] outright as matching nothing. To test TCP fields over IPv6, read them through ip6[] at 40 plus the TCP offset: ip6[6] = 6 and ip6[53] & 0x12 = 0x02 is a SYN without ACK. That only works when TCP directly follows the 40-byte header. With extension headers in the way, fixed offsets and plain tcp both miss the packet; ip6 protochain 6 walks the chain and still finds it, but cannot be combined with offset tests.",
+      "ICMPv6 carries functions that IPv4 splits across protocols. Neighbor solicitation and advertisement (types 135 and 136) replace ARP, and router advertisements (type 134) hand out gateways and prefixes. A rogue router advertisement is the IPv6 equivalent of a rogue DHCP server, and it works on networks that never deliberately deployed IPv6."
+    ],
+    "look_for": [
+      "Router advertisements from a host that is not a router",
+      "Neighbor advertisements claiming a gateway address with a new MAC",
+      "IPv6 traffic on a network documented as IPv4-only",
+      "Extension headers on ordinary traffic, which can be used to slip past filters that do not walk the chain"
+    ],
+    "filters": [
+      "icmpv6.type == 134",
+      "icmpv6.type == 135 || icmpv6.type == 136",
+      "ipv6.hlim < 10"
+    ],
+    "bpf": [
+      "ip6[6] = 6 and ip6[53] & 0x12 = 0x02",
+      "ip6 protochain 6"
     ]
   }
 ]

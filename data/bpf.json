@@ -69,7 +69,7 @@
     "filters": [
       "greater 1400"
     ],
-    "note": "Frame length in bytes. \"less 60\" catches tiny crafted packets."
+    "note": "greater N means length of at least N bytes, and less N means at most N. \"less 60\" catches tiny crafted packets."
   },
   {
     "group": "Primitives",
@@ -177,11 +177,11 @@
   },
   {
     "group": "TCP flags",
-    "goal": "PSH and ACK (data-bearing)",
+    "goal": "PSH and ACK set",
     "filters": [
       "tcp[tcpflags] & (tcp-push|tcp-ack) == (tcp-push|tcp-ack)"
     ],
-    "note": "Pre-filter for payload review that skips handshakes and pure ACKs."
+    "note": "Quick filter for interactive traffic. Bulk transfers send full-size segments with only ACK and set PSH on the last segment of a buffer, so this misses most data. Use the non-empty payload filter to find every data-carrying segment."
   },
   {
     "group": "IP header",
@@ -289,6 +289,14 @@
   },
   {
     "group": "Payload offsets",
+    "goal": "Any non-empty TCP payload",
+    "filters": [
+      "ip[2:2] - ((ip[0] & 0x0f) << 2) - ((tcp[12] & 0xf0) >> 2) != 0"
+    ],
+    "note": "IP total length minus IP header length minus TCP header length is the payload length. Catches data segments whether or not PSH is set, and ignores Ethernet padding. IPv4 only."
+  },
+  {
+    "group": "Payload offsets",
     "goal": "HTTP POST at payload start",
     "filters": [
       "tcp[((tcp[12] & 0xf0) >> 2):4] = 0x504f5354"
@@ -374,6 +382,22 @@
       "udp port 53 and udp[11] & 0x0f = 3"
     ],
     "note": "Low nibble of the second flags byte is RCODE."
+  },
+  {
+    "group": "DNS and other UDP",
+    "goal": "DNS over TCP: queries",
+    "filters": [
+      "tcp port 53 and tcp[((tcp[12] & 0xf0) >> 2) + 4] & 0x80 = 0"
+    ],
+    "note": "TCP DNS prepends a 2-byte length, so flags move from payload byte 2 to byte 4. Assumes the message starts the segment."
+  },
+  {
+    "group": "DNS and other UDP",
+    "goal": "DNS over TCP: responses",
+    "filters": [
+      "tcp port 53 and tcp[((tcp[12] & 0xf0) >> 2) + 4] & 0x80 != 0"
+    ],
+    "note": "Zone transfers and truncated-then-retried answers arrive here. A udp port 53 filter never sees them."
   },
   {
     "group": "DNS and other UDP",
@@ -518,5 +542,69 @@
       "vlan 100"
     ],
     "note": "Matches the tag value. Combine with other primitives after it."
+  },
+  {
+    "group": "IPv6",
+    "goal": "All IPv6",
+    "filters": [
+      "ip6"
+    ],
+    "note": "ip, and bare tcp[] or udp[] offsets, match IPv4 only. Hunt both when the network is dual-stack, including networks that never planned IPv6."
+  },
+  {
+    "group": "IPv6",
+    "goal": "Low hop limit",
+    "filters": [
+      "ip6[7] < 10"
+    ],
+    "note": "Byte 7 is hop limit, the IPv6 TTL."
+  },
+  {
+    "group": "IPv6",
+    "goal": "Next header is ICMPv6",
+    "filters": [
+      "ip6[6] = 58"
+    ],
+    "note": "Direct next header only. Use icmp6 to let libpcap decide."
+  },
+  {
+    "group": "IPv6",
+    "goal": "ICMPv6 echo request",
+    "filters": [
+      "icmp6 and ip6[40] = 128"
+    ],
+    "note": "Type is the first byte after the 40-byte header when no extension headers are present."
+  },
+  {
+    "group": "IPv6",
+    "goal": "Router advertisements",
+    "filters": [
+      "icmp6 and ip6[40] = 134"
+    ],
+    "note": "Rogue RAs are the IPv6 version of rogue DHCP."
+  },
+  {
+    "group": "IPv6",
+    "goal": "Neighbor solicitation and advertisement",
+    "filters": [
+      "icmp6 and (ip6[40] = 135 or ip6[40] = 136)"
+    ],
+    "note": "The IPv6 replacement for ARP. Spoofed advertisements are the ARP-spoofing equivalent."
+  },
+  {
+    "group": "IPv6",
+    "goal": "IPv6 SYN without ACK",
+    "filters": [
+      "ip6[6] = 6 and ip6[53] & 0x12 = 0x02"
+    ],
+    "note": "tcp[] offsets are IPv4-only in libpcap, and ip6 and tcp[...] is rejected at compile time. Read TCP through ip6[] instead: byte 40 is the start of TCP when next header is 6, so the flags byte is ip6[53]. Misses TCP behind extension headers."
+  },
+  {
+    "group": "IPv6",
+    "goal": "TCP behind extension headers",
+    "filters": [
+      "ip6 protochain 6"
+    ],
+    "note": "Walks the extension header chain. Plain tcp and fixed ip6[] offsets both miss these packets."
   }
 ]
