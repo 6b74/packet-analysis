@@ -127,7 +127,7 @@ def render_zeek(tables):
 
 
 TONK_NET = "https://tonk.6b74.dev/net/"
-TONK_PAGES = {"recon", "initial_access", "discovery", "lateral", "credential", "collection", "c2", "exfil", "cloud", "ics"}
+TONK_PAGES = {"recon", "initial_access", "discovery", "lateral", "credential", "collection", "c2", "exfil", "impact", "cloud", "ics"}
 
 
 def render_patterns(patterns):
