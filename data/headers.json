@@ -1,0 +1,452 @@
+[
+  {
+    "title": "TCP flags",
+    "columns": [
+      "Flag",
+      "Bit",
+      "Analysis meaning"
+    ],
+    "rows": [
+      [
+        "FIN",
+        "0x01",
+        "Sender has finished sending; graceful close"
+      ],
+      [
+        "SYN",
+        "0x02",
+        "Synchronize sequence numbers; opens a connection. SYN+ACK is 0x12"
+      ],
+      [
+        "RST",
+        "0x04",
+        "Abort, or refused connection. Also used by middleboxes to tear down flows"
+      ],
+      [
+        "PSH",
+        "0x08",
+        "Hand buffered data to the application promptly"
+      ],
+      [
+        "ACK",
+        "0x10",
+        "Acknowledgment field is valid. Set on nearly every packet after the SYN"
+      ],
+      [
+        "URG",
+        "0x20",
+        "Urgent pointer is valid. Rare in modern legitimate traffic"
+      ],
+      [
+        "ECE / CWR",
+        "0x40 / 0x80",
+        "ECN signaling bits"
+      ],
+      [
+        "AE (formerly NS)",
+        "0x100",
+        "Accurate ECN bit in the reserved nibble of byte 12. Wireshark 4.2 field tcp.flags.ae"
+      ]
+    ]
+  },
+  {
+    "title": "Common protocol values",
+    "columns": [
+      "Protocol",
+      "Field",
+      "Values"
+    ],
+    "rows": [
+      [
+        "ICMP",
+        "type",
+        "0 echo reply, 3 destination unreachable, 8 echo request, 11 time exceeded"
+      ],
+      [
+        "DNS",
+        "QTYPE",
+        "1 A, 2 NS, 5 CNAME, 12 PTR, 15 MX, 16 TXT, 28 AAAA, 255 ANY"
+      ],
+      [
+        "DNS",
+        "RCODE",
+        "0 NOERROR, 1 FORMERR, 2 SERVFAIL, 3 NXDOMAIN, 5 REFUSED"
+      ],
+      [
+        "ARP",
+        "opcode",
+        "1 request, 2 reply"
+      ],
+      [
+        "DHCP",
+        "message type",
+        "1 DISCOVER, 2 OFFER, 3 REQUEST, 4 DECLINE, 5 ACK, 6 NAK, 7 RELEASE"
+      ],
+      [
+        "TLS record",
+        "content type",
+        "0x14 change cipher spec, 0x15 alert, 0x16 handshake, 0x17 application data"
+      ],
+      [
+        "TLS handshake",
+        "type",
+        "1 ClientHello, 2 ServerHello, 11 Certificate, 15 CertificateVerify, 20 Finished"
+      ],
+      [
+        "TCP options",
+        "kind",
+        "0 EOL, 1 NOP, 2 MSS, 3 window scale, 4 SACK permitted, 5 SACK, 8 timestamps"
+      ],
+      [
+        "Kerberos",
+        "msg-type",
+        "10 AS-REQ, 11 AS-REP, 12 TGS-REQ, 13 TGS-REP, 30 KRB-ERROR"
+      ]
+    ]
+  },
+  {
+    "title": "Header sizes and offsets",
+    "columns": [
+      "Header",
+      "Length or offset",
+      "Note"
+    ],
+    "rows": [
+      [
+        "Ethernet II",
+        "14 bytes",
+        "Plus 4 bytes when 802.1Q tagged"
+      ],
+      [
+        "IPv4",
+        "20 bytes minimum",
+        "IHL gives the length in 32-bit words. Fragment offset counts 8-byte units"
+      ],
+      [
+        "TCP",
+        "20 to 60 bytes",
+        "Data offset is the high nibble of byte 12, in 32-bit words"
+      ],
+      [
+        "UDP",
+        "8 bytes fixed",
+        "Payload begins at offset 8 within the UDP header"
+      ],
+      [
+        "ICMP",
+        "8 bytes header",
+        "Type at byte 0, code at byte 1, checksum at bytes 2 and 3"
+      ],
+      [
+        "DNS",
+        "12 bytes fixed",
+        "ID, flags, then QDCOUNT, ANCOUNT, NSCOUNT, ARCOUNT"
+      ]
+    ]
+  },
+  {
+    "title": "Ethernet II byte offsets",
+    "columns": [
+      "Bytes",
+      "Field",
+      "Note"
+    ],
+    "rows": [
+      [
+        "0-5",
+        "Destination MAC",
+        "ff:ff:ff:ff:ff:ff is broadcast"
+      ],
+      [
+        "6-11",
+        "Source MAC",
+        "First 3 bytes are the vendor OUI"
+      ],
+      [
+        "12-13",
+        "EtherType",
+        "0x0800 IPv4, 0x0806 ARP, 0x86dd IPv6, 0x8100 802.1Q tag"
+      ],
+      [
+        "14",
+        "Start of IP header",
+        "Shifts to 18 when an 802.1Q tag is present"
+      ]
+    ]
+  },
+  {
+    "title": "IPv4 byte offsets",
+    "columns": [
+      "Bytes",
+      "Field",
+      "BPF and note"
+    ],
+    "rows": [
+      [
+        "0",
+        "Version (high nibble), IHL (low nibble)",
+        "ip[0] & 0x0f is IHL in 32-bit words. 0x45 is the normal value"
+      ],
+      [
+        "1",
+        "DSCP (6 bits), ECN (2 bits)",
+        "ip[1]"
+      ],
+      [
+        "2-3",
+        "Total length",
+        "ip[2:2], header plus data in bytes"
+      ],
+      [
+        "4-5",
+        "Identification",
+        "ip[4:2], groups fragments of one datagram"
+      ],
+      [
+        "6-7",
+        "Flags (3 bits) and fragment offset (13 bits)",
+        "ip[6] & 0x40 DF, ip[6] & 0x20 MF, ip[6:2] & 0x1fff offset in 8-byte units"
+      ],
+      [
+        "8",
+        "TTL",
+        "ip[8]"
+      ],
+      [
+        "9",
+        "Protocol",
+        "ip[9]: 1 ICMP, 6 TCP, 17 UDP, 47 GRE, 50 ESP"
+      ],
+      [
+        "10-11",
+        "Header checksum",
+        "Offloaded NICs often show bad checksums on the sending host"
+      ],
+      [
+        "12-15",
+        "Source address",
+        "ip[12:4]"
+      ],
+      [
+        "16-19",
+        "Destination address",
+        "ip[16:4]"
+      ],
+      [
+        "20+",
+        "Options",
+        "Present only when IHL is above 5"
+      ]
+    ]
+  },
+  {
+    "title": "TCP byte offsets",
+    "columns": [
+      "Bytes",
+      "Field",
+      "BPF and note"
+    ],
+    "rows": [
+      [
+        "0-1",
+        "Source port",
+        "tcp[0:2]"
+      ],
+      [
+        "2-3",
+        "Destination port",
+        "tcp[2:2]"
+      ],
+      [
+        "4-7",
+        "Sequence number",
+        "tcp[4:4]"
+      ],
+      [
+        "8-11",
+        "Acknowledgment number",
+        "tcp[8:4]"
+      ],
+      [
+        "12",
+        "Data offset (high nibble), reserved and NS (low nibble)",
+        "(tcp[12] & 0xf0) >> 2 gives the header length in bytes"
+      ],
+      [
+        "13",
+        "Flags: CWR ECE URG ACK PSH RST SYN FIN",
+        "tcp[13], same byte as tcp[tcpflags]. 0x80 0x40 0x20 0x10 0x08 0x04 0x02 0x01"
+      ],
+      [
+        "14-15",
+        "Window",
+        "tcp[14:2], before window scaling is applied"
+      ],
+      [
+        "16-17",
+        "Checksum",
+        "Covers a pseudo-header with the IP addresses"
+      ],
+      [
+        "18-19",
+        "Urgent pointer",
+        "tcp[18:2], meaningful only with URG"
+      ],
+      [
+        "20+",
+        "Options",
+        "MSS, window scale, SACK, timestamps. Order is a fingerprint"
+      ]
+    ]
+  },
+  {
+    "title": "UDP and ICMP byte offsets",
+    "columns": [
+      "Bytes",
+      "Field",
+      "BPF and note"
+    ],
+    "rows": [
+      [
+        "UDP 0-1",
+        "Source port",
+        "udp[0:2]"
+      ],
+      [
+        "UDP 2-3",
+        "Destination port",
+        "udp[2:2]"
+      ],
+      [
+        "UDP 4-5",
+        "Length",
+        "udp[4:2], includes the 8-byte header"
+      ],
+      [
+        "UDP 6-7",
+        "Checksum",
+        "Optional in IPv4 (zero means unused)"
+      ],
+      [
+        "UDP 8+",
+        "Payload",
+        "For DNS: udp[8:2] ID, udp[10] and udp[11] flags"
+      ],
+      [
+        "ICMP 0",
+        "Type",
+        "icmp[0] or icmp[icmptype]"
+      ],
+      [
+        "ICMP 1",
+        "Code",
+        "icmp[1] or icmp[icmpcode]"
+      ],
+      [
+        "ICMP 2-3",
+        "Checksum",
+        ""
+      ],
+      [
+        "ICMP 4-7",
+        "Rest of header",
+        "Echo: identifier at 4-5, sequence at 6-7"
+      ]
+    ]
+  },
+  {
+    "title": "Default OS values (study item: passive fingerprinting)",
+    "columns": [
+      "Stack",
+      "Initial TTL",
+      "Typical SYN window and notes"
+    ],
+    "rows": [
+      [
+        "Linux (modern kernels)",
+        "64",
+        "64240 with window scaling and the full option set; older kernels used 29200 or 5840"
+      ],
+      [
+        "Windows 10, 11, Server 2016+",
+        "128",
+        "64240 with window scaling; Windows 7 era stacks used 8192"
+      ],
+      [
+        "macOS and iOS",
+        "64",
+        "65535 with window scaling and timestamps"
+      ],
+      [
+        "FreeBSD",
+        "64",
+        "65535"
+      ],
+      [
+        "Cisco IOS and many network devices",
+        "255",
+        "Small windows such as 4128 are common"
+      ],
+      [
+        "Nmap SYN scan (-sS)",
+        "Varies (randomized near 37 to 60)",
+        "Window 1024 and a single MSS option are a long-standing signature"
+      ]
+    ]
+  },
+  {
+    "title": "Zeek and Suricata reference",
+    "columns": [
+      "Source",
+      "Item",
+      "Meaning"
+    ],
+    "rows": [
+      [
+        "Zeek conn.log",
+        "conn_state S0",
+        "Connection attempt seen, no reply"
+      ],
+      [
+        "Zeek conn.log",
+        "conn_state SF",
+        "Normal establishment and normal close"
+      ],
+      [
+        "Zeek conn.log",
+        "conn_state REJ",
+        "Attempt rejected, typically with RST"
+      ],
+      [
+        "Zeek conn.log",
+        "conn_state RSTO / RSTR",
+        "Originator or responder sent RST after establishment"
+      ],
+      [
+        "Zeek conn.log",
+        "conn_state OTH",
+        "Traffic seen mid-stream or without a clean handshake"
+      ],
+      [
+        "Zeek conn.log",
+        "uid",
+        "Join key across conn, dns, http, ssl, and files logs"
+      ],
+      [
+        "Suricata rule",
+        "action proto src -> dst (options)",
+        "Header matches the flow, options match content and metadata"
+      ],
+      [
+        "Suricata rule",
+        "sid",
+        "Signature identifier. Use it to pivot to the rule source and tuning history"
+      ],
+      [
+        "Suricata rule",
+        "content, offset, depth",
+        "Byte-level match relative to start of payload or previous match"
+      ]
+    ]
+  }
+]

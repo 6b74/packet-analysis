@@ -1,0 +1,522 @@
+[
+  {
+    "group": "Primitives",
+    "goal": "Host in either direction",
+    "filters": [
+      "host 10.1.1.5"
+    ],
+    "note": "Scope a capture to one suspect or IOC address."
+  },
+  {
+    "group": "Primitives",
+    "goal": "Source host only",
+    "filters": [
+      "src host 10.1.1.5"
+    ],
+    "note": "One direction. Use for outbound staging or exfil from a known asset."
+  },
+  {
+    "group": "Primitives",
+    "goal": "Destination host only",
+    "filters": [
+      "dst host 203.0.113.10"
+    ],
+    "note": "Catches polling or beaconing to one address without the return noise."
+  },
+  {
+    "group": "Primitives",
+    "goal": "Subnet",
+    "filters": [
+      "net 10.0.0.0/8"
+    ],
+    "note": "Matches source or destination inside the CIDR block."
+  },
+  {
+    "group": "Primitives",
+    "goal": "Port in either direction",
+    "filters": [
+      "port 443"
+    ],
+    "note": "TCP or UDP. Prefix tcp or udp to restrict the transport."
+  },
+  {
+    "group": "Primitives",
+    "goal": "Port range",
+    "filters": [
+      "portrange 4444-4450"
+    ],
+    "note": "Common default handler ranges and sequential bind shells."
+  },
+  {
+    "group": "Primitives",
+    "goal": "Exclude known-good services",
+    "filters": [
+      "not port 22 and not port 80"
+    ],
+    "note": "Strip the expected so the unexpected stands out."
+  },
+  {
+    "group": "Primitives",
+    "goal": "IP protocol number",
+    "filters": [
+      "ip proto 47"
+    ],
+    "note": "47 is GRE. Use for tunnels and anything that is not TCP, UDP, or ICMP."
+  },
+  {
+    "group": "Primitives",
+    "goal": "Size thresholds",
+    "filters": [
+      "greater 1400"
+    ],
+    "note": "Frame length in bytes. \"less 60\" catches tiny crafted packets."
+  },
+  {
+    "group": "Primitives",
+    "goal": "MAC address",
+    "filters": [
+      "ether host 00:11:22:33:44:55"
+    ],
+    "note": "Track one NIC after an ARP anomaly, independent of the IP it claims."
+  },
+  {
+    "group": "Primitives",
+    "goal": "Ethernet broadcast",
+    "filters": [
+      "ether broadcast"
+    ],
+    "note": "ARP, DHCP discovery, NetBIOS, and other broadcast chatter."
+  },
+  {
+    "group": "Primitives",
+    "goal": "Excluding SSH inside a subnet",
+    "filters": [
+      "net 192.168.0.0/16 and not port 22"
+    ],
+    "note": "Keeps your own administrative session out of the capture."
+  },
+  {
+    "group": "TCP flags",
+    "goal": "SYN only (exact match)",
+    "filters": [
+      "tcp[tcpflags] == tcp-syn"
+    ],
+    "note": "Misses ECN-setup SYNs, which also set ECE and CWR (0xc2). Use the masked form below to catch all connection attempts."
+  },
+  {
+    "group": "TCP flags",
+    "goal": "SYN without ACK (ECN-safe)",
+    "filters": [
+      "tcp[tcpflags] & (tcp-syn|tcp-ack) == tcp-syn"
+    ],
+    "note": "Masks only SYN and ACK, so ECN, PSH, or other bits do not cause a miss. Prefer this over the exact match."
+  },
+  {
+    "group": "TCP flags",
+    "goal": "SYN-ACK (port answered)",
+    "filters": [
+      "tcp[tcpflags] & (tcp-syn|tcp-ack) == (tcp-syn|tcp-ack)"
+    ],
+    "note": "Responses to connection attempts. Compare against the SYN list to map open ports."
+  },
+  {
+    "group": "TCP flags",
+    "goal": "ECN-setup SYN",
+    "filters": [
+      "tcp[tcpflags] & 0xc2 == 0xc2"
+    ],
+    "note": "SYN with ECE and CWR set. Legitimate on modern stacks; listed so you know why the exact SYN match drops them."
+  },
+  {
+    "group": "TCP flags",
+    "goal": "NULL (no flags)",
+    "filters": [
+      "tcp[tcpflags] == 0"
+    ],
+    "note": "No legitimate stack sends this. Stealth scan probe."
+  },
+  {
+    "group": "TCP flags",
+    "goal": "FIN only",
+    "filters": [
+      "tcp[tcpflags] == tcp-fin"
+    ],
+    "note": "Bare FIN with no session. FIN scan probe."
+  },
+  {
+    "group": "TCP flags",
+    "goal": "Xmas (FIN, PSH, URG all set)",
+    "filters": [
+      "tcp[tcpflags] & (tcp-fin|tcp-push|tcp-urg) == (tcp-fin|tcp-push|tcp-urg)"
+    ],
+    "note": "Requires all three bits. A test with != 0 matches any one of them, which floods you with ordinary FIN and PSH traffic."
+  },
+  {
+    "group": "TCP flags",
+    "goal": "SYN and FIN together",
+    "filters": [
+      "tcp[tcpflags] & (tcp-syn|tcp-fin) == (tcp-syn|tcp-fin)"
+    ],
+    "note": "Contradictory combination. Crafted packets or OS fingerprinting probes."
+  },
+  {
+    "group": "TCP flags",
+    "goal": "RST set",
+    "filters": [
+      "tcp[tcpflags] & tcp-rst != 0"
+    ],
+    "note": "Closed ports, aborts, and middlebox resets. Group by source to tell them apart."
+  },
+  {
+    "group": "TCP flags",
+    "goal": "URG set",
+    "filters": [
+      "tcp[13] & 0x20 != 0"
+    ],
+    "note": "Urgent data is rare in current applications. Same as tcp[tcpflags] & tcp-urg != 0."
+  },
+  {
+    "group": "TCP flags",
+    "goal": "PSH and ACK (data-bearing)",
+    "filters": [
+      "tcp[tcpflags] & (tcp-push|tcp-ack) == (tcp-push|tcp-ack)"
+    ],
+    "note": "Pre-filter for payload review that skips handshakes and pure ACKs."
+  },
+  {
+    "group": "IP header",
+    "goal": "Low TTL",
+    "filters": [
+      "ip[8] < 10"
+    ],
+    "note": "Byte 8 is TTL. Matches the Wireshark entry ip.ttl < 10. Raise the threshold to match your sensor's hop distance."
+  },
+  {
+    "group": "IP header",
+    "goal": "Don't Fragment set",
+    "filters": [
+      "ip[6] & 0x40 != 0"
+    ],
+    "note": "DF is bit 0x40 of byte 6. Normal on most modern traffic; useful when hunting PMTU abuse."
+  },
+  {
+    "group": "IP header",
+    "goal": "Any fragment",
+    "filters": [
+      "ip[6:2] & 0x1fff != 0 or ip[6] & 0x20 != 0"
+    ],
+    "note": "Non-zero offset or More Fragments set. Catches the first fragment too."
+  },
+  {
+    "group": "IP header",
+    "goal": "Non-first fragment",
+    "filters": [
+      "ip[6:2] & 0x1fff != 0"
+    ],
+    "note": "Lower 13 bits of bytes 6 and 7 hold the offset in 8-byte units."
+  },
+  {
+    "group": "IP header",
+    "goal": "IP options present",
+    "filters": [
+      "ip[0] & 0x0f > 5"
+    ],
+    "note": "Low nibble of byte 0 is IHL in 32-bit words. Above 5 means options follow."
+  },
+  {
+    "group": "IP header",
+    "goal": "Protocol field",
+    "filters": [
+      "ip[9] = 6"
+    ],
+    "note": "Byte 9: 1 ICMP, 6 TCP, 17 UDP, 47 GRE, 50 ESP."
+  },
+  {
+    "group": "IP header",
+    "goal": "Non-zero ToS/DSCP",
+    "filters": [
+      "ip[1] != 0"
+    ],
+    "note": "Rare in ordinary enterprise flows. Also covers ECN bits, so expect some legitimate hits."
+  },
+  {
+    "group": "IP header",
+    "goal": "IP ID of zero",
+    "filters": [
+      "ip[4:2] = 0"
+    ],
+    "note": "Common with DF set on Linux. Combine with other fields before drawing conclusions."
+  },
+  {
+    "group": "TCP and UDP header",
+    "goal": "Zero receive window",
+    "filters": [
+      "tcp[14:2] = 0"
+    ],
+    "note": "Bytes 14 and 15 are the window. Stalled receiver or a deliberate hold."
+  },
+  {
+    "group": "TCP and UDP header",
+    "goal": "TCP options present",
+    "filters": [
+      "tcp[12] & 0xf0 > 0x50"
+    ],
+    "note": "Data offset above 5 words means options follow. Every normal SYN has them."
+  },
+  {
+    "group": "TCP and UDP header",
+    "goal": "Urgent pointer non-zero",
+    "filters": [
+      "tcp[18:2] != 0"
+    ],
+    "note": "Bytes 18 and 19. Should be zero unless URG is set."
+  },
+  {
+    "group": "TCP and UDP header",
+    "goal": "Malformed UDP length",
+    "filters": [
+      "udp[4:2] < 8"
+    ],
+    "note": "Bytes 4 and 5 are the UDP length including the 8-byte header. Below 8 cannot be valid."
+  },
+  {
+    "group": "Payload offsets",
+    "goal": "HTTP GET at payload start",
+    "filters": [
+      "tcp[((tcp[12] & 0xf0) >> 2):4] = 0x47455420"
+    ],
+    "note": "\"GET \" on any port. The data-offset term skips TCP options. tcp[((tcp[12]>>4)*4):4] is the equivalent unmasked form."
+  },
+  {
+    "group": "Payload offsets",
+    "goal": "HTTP POST at payload start",
+    "filters": [
+      "tcp[((tcp[12] & 0xf0) >> 2):4] = 0x504f5354"
+    ],
+    "note": "\"POST\" on any port, including C2 over 8080 or 8443."
+  },
+  {
+    "group": "Payload offsets",
+    "goal": "HTTP response",
+    "filters": [
+      "tcp[((tcp[12] & 0xf0) >> 2):4] = 0x48545450"
+    ],
+    "note": "\"HTTP\" at the start of a server response."
+  },
+  {
+    "group": "Payload offsets",
+    "goal": "SSH banner",
+    "filters": [
+      "tcp[((tcp[12] & 0xf0) >> 2):4] = 0x5353482d"
+    ],
+    "note": "\"SSH-\" on any port. Finds SSH on non-standard ports and tunnels."
+  },
+  {
+    "group": "Payload offsets",
+    "goal": "TLS handshake record",
+    "filters": [
+      "tcp[((tcp[12] & 0xf0) >> 2)] = 0x16"
+    ],
+    "note": "Content type 0x16. Byte 0 of the TLS record."
+  },
+  {
+    "group": "Payload offsets",
+    "goal": "TLS ClientHello",
+    "filters": [
+      "tcp[((tcp[12] & 0xf0) >> 2)] = 0x16 and tcp[((tcp[12] & 0xf0) >> 2) + 5] = 0x01"
+    ],
+    "note": "Record type 0x16, then handshake type 1 at record byte 5. Assumes the hello starts the segment."
+  },
+  {
+    "group": "Payload offsets",
+    "goal": "TLS alert record",
+    "filters": [
+      "tcp[((tcp[12] & 0xf0) >> 2)] = 0x15"
+    ],
+    "note": "Bursts mean repeated failed handshakes or certificate rejection."
+  },
+  {
+    "group": "Payload offsets",
+    "goal": "SMBv1 over port 445",
+    "filters": [
+      "tcp port 445 and tcp[((tcp[12] & 0xf0) >> 2) + 4:4] = 0xff534d42"
+    ],
+    "note": "SMB on 445 carries a 4-byte NetBIOS session header first, so the magic sits at payload offset 4, not 0."
+  },
+  {
+    "group": "Payload offsets",
+    "goal": "SMB2 or SMB3 over port 445",
+    "filters": [
+      "tcp port 445 and tcp[((tcp[12] & 0xf0) >> 2) + 4:4] = 0xfe534d42"
+    ],
+    "note": "SMB2 and SMB3 use 0xFE instead of 0xFF before the ASCII SMB."
+  },
+  {
+    "group": "DNS and other UDP",
+    "goal": "DNS queries only",
+    "filters": [
+      "udp port 53 and udp[10] & 0x80 = 0"
+    ],
+    "note": "Byte 10 of the UDP header region is the first DNS flags byte (offset 8 header + 2 ID). QR bit 0 is a query."
+  },
+  {
+    "group": "DNS and other UDP",
+    "goal": "DNS responses only",
+    "filters": [
+      "udp port 53 and udp[10] & 0x80 != 0"
+    ],
+    "note": "QR bit set."
+  },
+  {
+    "group": "DNS and other UDP",
+    "goal": "NXDOMAIN responses",
+    "filters": [
+      "udp port 53 and udp[11] & 0x0f = 3"
+    ],
+    "note": "Low nibble of the second flags byte is RCODE."
+  },
+  {
+    "group": "DNS and other UDP",
+    "goal": "Large outbound DNS from inside",
+    "filters": [
+      "udp port 53 and greater 120 and src net 10.0.0.0/8"
+    ],
+    "note": "Encoded subdomains push queries long. Tune the size to your baseline."
+  },
+  {
+    "group": "DNS and other UDP",
+    "goal": "LLMNR responses",
+    "filters": [
+      "udp port 5355 and udp[10] & 0x80 != 0"
+    ],
+    "note": "Any response to a link-local name query is a poisoning candidate. Check who answered."
+  },
+  {
+    "group": "DNS and other UDP",
+    "goal": "NBNS and LLMNR traffic",
+    "filters": [
+      "udp port 137 or udp port 5355"
+    ],
+    "note": "Broadcast name resolution used by Responder-style attacks."
+  },
+  {
+    "group": "DNS and other UDP",
+    "goal": "BOOTP/DHCP server replies",
+    "filters": [
+      "udp port 67 and udp[8] = 2"
+    ],
+    "note": "BOOTP op 2 covers both OFFER and ACK. Count distinct sources: more than one server is a rogue DHCP lead."
+  },
+  {
+    "group": "ICMP and ARP",
+    "goal": "ICMP echo requests",
+    "filters": [
+      "icmp[icmptype] == icmp-echo"
+    ],
+    "note": "Use icmp-echoreply for replies."
+  },
+  {
+    "group": "ICMP and ARP",
+    "goal": "Oversized echo requests",
+    "filters": [
+      "icmp[icmptype] == icmp-echo and greater 200"
+    ],
+    "note": "Default pings are small. Large or repeating payloads suggest ICMP tunneling."
+  },
+  {
+    "group": "ICMP and ARP",
+    "goal": "Destination unreachable",
+    "filters": [
+      "icmp[icmptype] == icmp-unreach"
+    ],
+    "note": "Carries the original header, which shows what was probed."
+  },
+  {
+    "group": "ICMP and ARP",
+    "goal": "Time exceeded",
+    "filters": [
+      "icmp[icmptype] == icmp-timxceed"
+    ],
+    "note": "Traceroute and TTL-limited probing."
+  },
+  {
+    "group": "ICMP and ARP",
+    "goal": "ARP replies",
+    "filters": [
+      "arp[6:2] = 2"
+    ],
+    "note": "Opcode at ARP bytes 6 and 7. Unsolicited replies are the spoofing signal."
+  },
+  {
+    "group": "Services",
+    "goal": "Kerberos",
+    "filters": [
+      "port 88"
+    ],
+    "note": "Pair with size: tcp port 88 and greater 800 isolates large TGS-REP tickets during roasting bursts."
+  },
+  {
+    "group": "Services",
+    "goal": "LDAP and LDAPS",
+    "filters": [
+      "port 389 or port 636"
+    ],
+    "note": "Workstation to domain controller bursts suggest directory enumeration."
+  },
+  {
+    "group": "Services",
+    "goal": "East-west SMB",
+    "filters": [
+      "tcp port 445 and src net 10.0.0.0/8 and dst net 10.0.0.0/8"
+    ],
+    "note": "Workstation-to-workstation SMB is a lateral movement lead."
+  },
+  {
+    "group": "Services",
+    "goal": "RDP",
+    "filters": [
+      "tcp port 3389"
+    ],
+    "note": "Internal RDP from an unexpected subnet or at odd hours."
+  },
+  {
+    "group": "Services",
+    "goal": "WinRM",
+    "filters": [
+      "tcp port 5985 or tcp port 5986"
+    ],
+    "note": "PowerShell remoting. Compare sources against known admin hosts."
+  },
+  {
+    "group": "Services",
+    "goal": "Cleartext login protocols",
+    "filters": [
+      "port 21 or port 23 or port 110 or port 143"
+    ],
+    "note": "FTP, Telnet, POP3, IMAP. Read with -A for USER and PASS."
+  },
+  {
+    "group": "VLAN tagged traffic",
+    "goal": "Match inside 802.1Q frames",
+    "filters": [
+      "vlan and tcp[tcpflags] & tcp-syn != 0"
+    ],
+    "note": "The vlan keyword shifts every later offset by 4 bytes. Without it, ip[] and tcp[] offsets read the wrong bytes on tagged frames."
+  },
+  {
+    "group": "VLAN tagged traffic",
+    "goal": "Tagged and untagged together",
+    "filters": [
+      "tcp port 80 or (vlan and tcp port 80)"
+    ],
+    "note": "Put the untagged test first. After vlan appears, offsets stay shifted for the rest of the expression."
+  },
+  {
+    "group": "VLAN tagged traffic",
+    "goal": "Specific VLAN ID",
+    "filters": [
+      "vlan 100"
+    ],
+    "note": "Matches the tag value. Combine with other primitives after it."
+  }
+]
