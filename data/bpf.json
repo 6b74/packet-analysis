@@ -605,6 +605,6 @@
     "filters": [
       "ip6 protochain 6"
     ],
-    "note": "Walks the extension header chain. Plain tcp and fixed ip6[] offsets both miss these packets."
+    "note": "Walks the extension header chain. Plain tcp and fixed ip6[] offsets both miss these packets. Offline only: protochain compiles to a BPF loop with backward jumps, which the Linux kernel filter rejects (tcpdump prints \"Kernel filter failed: Invalid argument\" and filters in userspace, which can drop packets at high rates). For live capture use ip6[6] = 6 or tcp and accept missing TCP behind extension headers."
   }
 ]

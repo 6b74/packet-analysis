@@ -21,7 +21,7 @@ import sys
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 DATA = os.path.join(ROOT, "data")
 SAMPLE = os.path.join(ROOT, "tools", "sample", "sample.pcap")
-KNOWN_BINARIES = {"tshark", "capinfos", "tcpdump", "SSLKEYLOGFILE=$HOME/keys.log"}
+KNOWN_BINARIES = {"tshark", "capinfos", "tcpdump", "editcap", "mergecap", "SSLKEYLOGFILE=$HOME/keys.log"}
 
 
 def load(name):
@@ -97,6 +97,14 @@ PRECISION = [
      "ip6[] offsets find the IPv6 SYN with no extension headers"),
     ("bpf", "ip6 and tcp dst port 443", 1,
      "plain tcp misses the SYN behind a hop-by-hop header"),
+    ("ws", "tcp.segment.overlap && tcp.srcport == 51901", 1,
+     "broad overlap catches the evasion stream"),
+    ("ws", "tcp.segment.overlap.conflict && tcp.srcport == 51901", 1,
+     "conflict catches the evasion stream"),
+    ("ws", "tcp.segment.overlap.conflict && tcp.srcport == 51900", 0,
+     "conflict ignores the benign stream whose repeated bytes match"),
+    ("ws", "tls.handshake.extension.type == 65037", 1,
+     "ECH extension 0xfe0d found in the ClientHello"),
     ("bpf", "ip6 protochain 6", 2,
      "protochain walks extension headers and finds both IPv6 SYNs"),
 ]
@@ -106,7 +114,7 @@ def precision():
     failures = []
     naive_count = None
     for kind, expr, expected, why in PRECISION:
-        ok, matches, err = bpf_check(expr)
+        ok, matches, err = bpf_check(expr) if kind == "bpf" else tshark_check(expr)
         if not ok:
             failures.append(f"precision {expr}: {err}")
             continue
@@ -121,8 +129,47 @@ def precision():
     return failures
 
 
+def count_packets(path):
+    with open(path, "rb") as fh:
+        out = subprocess.run(["tshark", "-r", "-", "-T", "fields", "-e", "frame.number"],
+                             stdin=fh, capture_output=True, text=True).stdout
+    return len([ln for ln in out.splitlines() if ln.strip()])
+
+
+def tool_checks():
+    """Run the documented editcap and mergecap forms on the sample and check counts.
+    The sample holds 3 byte-identical duplicate frames and 6 beacons spaced 60 s
+    apart starting at epoch 1700000000 (2023-11-14T22:13:20Z)."""
+    import tempfile
+    failures = []
+    total = count_packets(SAMPLE)
+    with tempfile.TemporaryDirectory() as tmp:
+        out = os.path.join(tmp, "out.pcapng")
+        cases = [
+            (["editcap", "-d", SAMPLE, out], total - 3,
+             "editcap -d removes exactly the duplicate frames"),
+            (["editcap", "-r", SAMPLE, out, "1-10"], 10,
+             "editcap -r keeps the listed frame range"),
+            (["editcap", "-A", "2023-11-14T22:13:00Z", "-B", "2023-11-14T22:16:40Z", SAMPLE, out], 4,
+             "ISO 8601 with Z selects the first 4 beacons regardless of local time zone"),
+            (["editcap", "-A", "1700000000", "-B", "1700000200", SAMPLE, out], 4,
+             "epoch seconds select the same window"),
+            (["mergecap", "-w", out, SAMPLE, SAMPLE], total * 2,
+             "mergecap -w combines both inputs"),
+        ]
+        for args, expect, why in cases:
+            proc = subprocess.run(args, capture_output=True, text=True)
+            if proc.returncode != 0:
+                failures.append(f"tool {args[0]}: {proc.stderr.strip()[-200:]} ({why})")
+                continue
+            got = count_packets(out)
+            if got != expect:
+                failures.append(f"tool expected {expect}, got {got}: {why}")
+    return failures, len(cases)
+
+
 def main():
-    for tool in ("tshark", "tcpdump"):
+    for tool in ("tshark", "tcpdump", "editcap", "mergecap"):
         if shutil.which(tool) is None:
             print(f"missing required tool: {tool}")
             return 1
@@ -164,6 +211,15 @@ def main():
             if not ok:
                 failures.append(f"concepts bpf [{concept['id']}] {f}: {err}")
 
+    for pat in load("patterns.json"):
+        if not pat.get("filters"):
+            failures.append(f"patterns [{pat['pattern']}] has no runnable filter")
+        for f in pat.get("filters", []):
+            checked += 1
+            ok, matches, err = tshark_check(f)
+            if not ok:
+                failures.append(f"patterns [{pat['pattern']}] {f}: {err}")
+
     for entry in load("tshark.json"):
         checked += 1
         binary = entry["command"].split()[0]
@@ -173,6 +229,14 @@ def main():
     p_fail = precision()
     failures += p_fail
     checked += len(PRECISION)
+
+    # Version-dependent behavior, reported rather than asserted
+    benign = tshark_check("tcp.segment.overlap && tcp.srcport == 51900")[1]
+    print(f"INFO tshark flags the benign partial overlap as tcp.segment.overlap: {'yes' if benign else 'no'}")
+
+    t_fail, t_count = tool_checks()
+    failures += t_fail
+    checked += t_count
 
     for w in warnings:
         print("WARN", w)

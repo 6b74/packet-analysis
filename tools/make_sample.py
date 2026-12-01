@@ -127,6 +127,14 @@ pkts.append(Ether(src=MAC_C, dst=MAC_S) / IP(src=CLIENT, dst=SERVER) / TCP(sport
 pkts.append(Ether(src=MAC_S, dst=MAC_C) / IP(src=SERVER, dst=CLIENT) / TCP(sport=443, dport=51400, flags="PA", seq=1, ack=7001 + len(tls_record(0x16, hello))) / Raw(tls_record(0x16, cert)))
 pkts.append(Ether(src=MAC_S, dst=MAC_C) / IP(src=SERVER, dst=CLIENT) / TCP(sport=443, dport=51400, flags="PA", seq=100, ack=7001) / Raw(tls_record(0x15, b"\x02\x30")))
 
+# ClientHello offering Encrypted Client Hello (extension 0xfe0d, outer type) and no SNI
+ech_body = b"\x00" + b"\x00\x01\x00\x01" + b"\x07" + b"\x00\x00" + b"\x00\x04" + b"ECH!"
+ech_ext = b"\xfe\x0d" + len(ech_body).to_bytes(2, "big") + ech_body
+ech_exts = len(ech_ext).to_bytes(2, "big") + ech_ext
+ech_hello_body = b"\x03\x03" + bytes(32) + b"\x00" + b"\x00\x02\x13\x01" + b"\x01\x00" + ech_exts
+ech_hello = b"\x01" + len(ech_hello_body).to_bytes(3, "big") + ech_hello_body
+pkts.append(Ether(src=MAC_C, dst=MAC_S) / IP(src=CLIENT, dst=SERVER) / TCP(sport=51401, dport=443, flags="PA", seq=1, ack=1) / Raw(tls_record(0x16, ech_hello)))
+
 # --- BPF coverage and negative controls ---
 from scapy.layers.l2 import Dot1Q
 
@@ -186,6 +194,20 @@ pkts += [
     Ether(src=MAC_C, dst="33:33:ff:00:00:01") / IPv6(src="fe80::5", dst="ff02::1:ff00:1", hlim=255) / ICMPv6ND_NS(tgt="fe80::1"),
     Ether(src="de:ad:be:ef:00:07", dst=MAC_C) / IPv6(src="fe80::1", dst="fe80::5", hlim=255) / ICMPv6ND_NA(tgt="fe80::1", R=1, S=1, O=1),
 ]
+
+# Overlap: a split HTTP request on port 80 so Wireshark reassembles it. One overlapping
+# retransmit repeats the same bytes (benign); one overlaps with different bytes (evasion).
+def ov(sport, seq, data):
+    return Ether(src=MAC_C, dst=MAC_S) / IP(src=CLIENT, dst=SERVER) / TCP(sport=sport, dport=80, flags="PA", seq=seq, ack=1) / Raw(data)
+def ov_open(sport):
+    return [Ether(src=MAC_C, dst=MAC_S) / IP(src=CLIENT, dst=SERVER) / TCP(sport=sport, dport=80, flags="S", seq=999),
+            Ether(src=MAC_S, dst=MAC_C) / IP(src=SERVER, dst=CLIENT) / TCP(sport=80, dport=sport, flags="SA", seq=0, ack=1000)]
+# Stream A: benign. The second segment repeats bytes 1004-1007 exactly, then extends.
+pkts += ov_open(51900) + [ov(51900, 1000, b"GET /ind"), ov(51900, 1004, b"/index.html HTTP/1.1\r\n"), ov(51900, 1027, b"Host: x\r\n\r\n")]
+# Stream B: evasion. The second segment rewrites bytes 1004-1007 with different data.
+pkts += ov_open(51901) + [ov(51901, 1000, b"GET /ind"), ov(51901, 1004, b"/evil HTTP/1.1\r\n"), ov(51901, 1020, b"Host: x\r\n\r\n")]
+# UDP on 443 that is not QUIC
+pkts.append(Ether(src=MAC_C, dst=MAC_S) / IP(src=CLIENT, dst=SERVER) / UDP(sport=52000, dport=443) / Raw(b"\x00" * 24))
 
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
 wrpcap(OUT, pkts)

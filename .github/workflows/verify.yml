@@ -22,3 +22,5 @@ jobs:
         run: python3 tools/make_sample.py
       - name: Validate every filter
         run: python3 tools/verify.py
+      - name: index.html matches data/
+        run: python3 tools/build.py --check
