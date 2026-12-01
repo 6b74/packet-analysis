@@ -189,6 +189,32 @@
     ]
   },
   {
+    "id": "crafted-packets",
+    "title": "Crafted packets: when the header itself is the anomaly",
+    "body": [
+      "Some packets are suspicious before you read a byte of payload, because no real stack would build them. Legitimate TCP sends a small set of flag combinations: SYN, SYN-ACK, ACK, PSH-ACK, FIN-ACK, RST, and RST-ACK, sometimes with ECN bits. Anything else came from a scanner, a packet crafter, or a broken middlebox.",
+      "\"Christmas tree\" covers two different things. The Nmap Xmas scan sets FIN, PSH, and URG (0x029). It relies on RFC 793 behavior: Linux and BSD answer a closed port with RST and ignore the probe on an open or filtered one, while Windows answers RST either way, so the scan only maps Unix-like hosts. A full Christmas tree packet sets all six classic flags (0x03f, or 0x0ff with ECN). Nothing sends that in normal operation; it means scapy, hping3, a firewall or IDS state-table test, or an old crash attempt. The common filter for FIN, PSH, and URG matches both, so use exact values to tell a noisy scanner from a packet crafter.",
+      "A Land packet has the same source and destination address, classically with the same port too, aimed at stacks that looped on their own reply. Today it is more often a NAT or routing loop. In Wireshark, compare the outer header only, with ip.src#1 == ip.dst#1. A field like ip.src can appear more than once in a packet: ICMP errors quote the original IP header, and a plain ip.src == ip.dst is true if any occurrence of one equals any occurrence of the other, so every ICMP error matches.",
+      "Fragmented ICMP has almost no legitimate use. It appears in oversized payload tests (the Ping of Death family), in evasion that splits a signature across fragments, and in ICMP tunnels moving more data per message than one frame holds."
+    ],
+    "look_for": [
+      "Flag values outside the legitimate set, grouped by source: one host sending many is a scanner or crafter",
+      "Exact 0x029 from one source across many ports (Xmas scan) versus scattered 0x03f (crafting or state-table testing)",
+      "Self-addressed packets outside loopback",
+      "Any fragmented ICMP"
+    ],
+    "filters": [
+      "tcp.flags == 0x029",
+      "tcp.flags & 0x03f == 0x03f",
+      "ip.src#1 == ip.dst#1 && !(ip.src#1 == 127.0.0.0/8)",
+      "ip.proto == 1 && (ip.flags.mf == 1 || ip.frag_offset > 0)"
+    ],
+    "bpf": [
+      "tcp[tcpflags] & 0x3f == 0x3f",
+      "ip[12:4] = ip[16:4] and not net 127.0.0.0/8"
+    ]
+  },
+  {
     "id": "bpf-pitfalls",
     "title": "BPF pitfalls: ECN bits, VLAN tags, and offset math",
     "body": [

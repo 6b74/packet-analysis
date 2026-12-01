@@ -46,6 +46,11 @@
         "AE (formerly NS)",
         "0x100",
         "Accurate ECN bit in the reserved nibble of byte 12. Wireshark 4.2 field tcp.flags.ae"
+      ],
+      [
+        "Common combinations",
+        "value",
+        "0x002 SYN, 0x012 SYN-ACK, 0x010 ACK, 0x018 PSH-ACK, 0x011 FIN-ACK, 0x014 RST-ACK, 0x029 Nmap Xmas, 0x03f full Christmas tree, 0x0ff all eight with ECN"
       ]
     ]
   },

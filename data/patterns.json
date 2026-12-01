@@ -13,15 +13,25 @@
   },
   {
     "pattern": "Stealth scans",
-    "indicators": "NULL, FIN, or Xmas flag combinations with no prior handshake",
+    "indicators": "NULL (0x000), Nmap Xmas (0x029), or bare FIN (0x001) probes with no prior handshake, usually from one source across many ports",
     "filters": [
       "tcp.flags == 0x000",
-      "tcp.flags.fin == 1 && tcp.flags.push == 1 && tcp.flags.urg == 1"
+      "tcp.flags == 0x029",
+      "tcp.flags == 0x001"
     ],
     "tonk": {
       "page": "discovery",
       "technique": "T1046"
     }
+  },
+  {
+    "pattern": "Crafted or illegal TCP flags",
+    "indicators": "Flag combinations no stack produces: full Christmas tree, SYN with FIN, or values outside the legitimate set",
+    "filters": [
+      "tcp.flags & 0x03f == 0x03f",
+      "tcp.flags.syn == 1 && tcp.flags.fin == 1"
+    ],
+    "action": "Group by source with Statistics, Endpoints. A single source points to a scanner or crafting tool; see Crafted packets in Concepts."
   },
   {
     "pattern": "Beaconing",
@@ -46,6 +56,15 @@
       "page": "c2",
       "technique": "T1071.004"
     }
+  },
+  {
+    "pattern": "DNS amplification",
+    "indicators": "Large DNS answers arriving with no matching query, often ANY or TXT, from many resolvers to one target",
+    "filters": [
+      "dns.flags.response == 1 && !dns.response_to && udp.length > 512",
+      "dns.qry.type == 255"
+    ],
+    "action": "Confirm the capture covers the query window: responses to queries sent before capture start also lack a match."
   },
   {
     "pattern": "Data exfiltration",
@@ -106,5 +125,37 @@
       "ftp.request.command == \"PASS\"",
       "http.authbasic"
     ]
+  },
+  {
+    "pattern": "SMB password spraying",
+    "indicators": "Bursts of STATUS_LOGON_FAILURE from one source across many accounts",
+    "filters": [
+      "smb2.nt_status == 0xc000006d"
+    ],
+    "action": "Pair with ntlmssp.auth.username to see which accounts were tried.",
+    "tonk": {
+      "page": "credential",
+      "technique": "T1110.003"
+    }
+  },
+  {
+    "pattern": "Legacy SMBv1",
+    "indicators": "SMB_COM_NEGOTIATE on a network that should have retired SMBv1",
+    "filters": [
+      "smb.cmd == 0x72"
+    ],
+    "action": "Identify the client: legacy tooling, an old appliance, or EternalBlue-era scanning.",
+    "tonk": {
+      "page": "lateral",
+      "technique": "T1210"
+    }
+  },
+  {
+    "pattern": "Land or self-addressed packets",
+    "indicators": "Source address equals destination outside loopback",
+    "filters": [
+      "ip.src#1 == ip.dst#1 && !(ip.src#1 == 127.0.0.0/8)"
+    ],
+    "action": "Check for a NAT or routing loop before calling it an attack."
   }
 ]

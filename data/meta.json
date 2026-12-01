@@ -8,6 +8,10 @@
   "changelog": [
     {
       "date": "2026-12-01",
+      "change": "Wire-level anomaly coverage: Nmap Xmas versus full Christmas tree, Land packets, fragmented ICMP, DNS amplification, SMBv1 and SMB2 logon failures, crafted-packets concept"
+    },
+    {
+      "date": "2026-12-01",
       "change": "Repositioned as an operational packet analysis reference: exam labels replaced, evidence handling leads Concepts, checklist renamed Core analysis proficiencies, patterns link to matching TONK NET techniques"
     },
     {
