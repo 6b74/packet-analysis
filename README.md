@@ -38,6 +38,10 @@ python3 tools/verify.py
 
 CI runs the same checks on every push and weekly, so a Wireshark release that renames a field shows up here first.
 
+## Releasing changes
+
+Asset URLs in `index.html` carry a `?v=` version. Bump it whenever `assets/` changes, so browsers holding a cached copy (GitHub Pages caches for 10 minutes) fetch the new CSS and JS with the new page instead of mixing old and new.
+
 ## Adding an entry
 
 1. Add the item to the matching file in `data/`. Keep the `group` field consistent with existing groups so the tables stay grouped.
