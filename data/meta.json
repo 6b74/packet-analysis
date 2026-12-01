@@ -8,6 +8,10 @@
   "changelog": [
     {
       "date": "2026-12-01",
+      "change": "protochain kernel note, overlap conflict filter, QUIC and ECH entries, editcap and mergecap, AE/NS naming, pattern filters split from actions, HTML baked from data at build time"
+    },
+    {
+      "date": "2026-12-01",
       "change": "Zeek S1 state, non-empty TCP payload formula, DNS over TCP offsets, IPv6 anchors and filters, precision tests for each"
     },
     {

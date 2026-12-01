@@ -30,6 +30,36 @@
     "note": "Grouped anomaly summary. Use it to choose where to look."
   },
   {
+    "group": "Capture file surgery",
+    "goal": "Keep a frame range",
+    "command": "editcap -r file.pcapng slice.pcapng 1-500",
+    "note": "-r keeps the listed frames instead of deleting them. Ranges and single frames can be mixed: 1-500 812 900-950."
+  },
+  {
+    "group": "Capture file surgery",
+    "goal": "Keep a time window (UTC)",
+    "command": "editcap -A 2026-12-01T14:00:00Z -B 2026-12-01T14:30:00Z file.pcapng window.pcapng",
+    "note": "Use ISO 8601 with Z or epoch seconds. A bare \"2026-12-01 14:00:00\" is read as the analysis host's local time and silently shifts the window."
+  },
+  {
+    "group": "Capture file surgery",
+    "goal": "Remove SPAN or TAP duplicates",
+    "command": "editcap -d file.pcapng dedup.pcapng",
+    "note": "Drops identical frames within a 5-frame window and reports how many. Use -D N for a wider window. Retransmissions are not identical frames and survive."
+  },
+  {
+    "group": "Capture file surgery",
+    "goal": "Split by packet count",
+    "command": "editcap -c 100000 file.pcapng part.pcapng",
+    "note": "Writes numbered files of 100,000 packets each for tools that choke on large captures."
+  },
+  {
+    "group": "Capture file surgery",
+    "goal": "Merge captures in time order",
+    "command": "mergecap -w merged.pcapng tap-a.pcapng tap-b.pcapng",
+    "note": "Interleaves by timestamp, so sensors must be time-synchronized. -a concatenates in argument order instead."
+  },
+  {
     "group": "Stream and objects",
     "goal": "Follow a TCP stream as ASCII",
     "command": "tshark -r file.pcapng -q -z follow,tcp,ascii,0",

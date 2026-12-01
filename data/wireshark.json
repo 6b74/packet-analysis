@@ -97,11 +97,19 @@
   },
   {
     "group": "TCP",
-    "goal": "Overlapping TCP segments",
+    "goal": "Overlapping TCP segments (broad)",
     "filters": [
       "tcp.segment.overlap"
     ],
-    "note": "Overlapping data is ambiguous. Different stacks resolve it differently, which is an evasion vector."
+    "note": "Version-dependent. Tested here: tshark 4.2.2 flags a segment that re-sends received bytes while carrying new data even when the repeated bytes match; 4.6.4 did not flag that benign case, so on current releases this can return the same packets as the conflict filter. A retransmit wholly inside received data is tagged a retransmission on both. Use the conflict filter below for the evasion signal."
+  },
+  {
+    "group": "TCP",
+    "goal": "Overlapping segments with different bytes",
+    "filters": [
+      "tcp.segment.overlap.conflict"
+    ],
+    "note": "Overlap where the bytes disagree. This is the reassembly-ambiguity evasion signature: different stacks keep different copies."
   },
   {
     "group": "TCP",
@@ -247,6 +255,46 @@
       "tls.alert_message"
     ],
     "note": "Alerts such as unknown_ca or bad_certificate explain failed handshakes."
+  },
+  {
+    "group": "TLS",
+    "goal": "ClientHello without SNI",
+    "filters": [
+      "tls.handshake.type == 1 && !tls.handshake.extensions_server_name"
+    ],
+    "note": "Normal for some IP-literal clients and ECH-hidden names; unusual for a browser to a named site. Pair with the ECH filter before drawing conclusions."
+  },
+  {
+    "group": "TLS",
+    "goal": "Encrypted Client Hello offered",
+    "filters": [
+      "tls.handshake.extension.type == 65037"
+    ],
+    "note": "Extension 0xfe0d. The visible SNI is the outer, client-facing name, not the real destination."
+  },
+  {
+    "group": "TLS",
+    "goal": "QUIC traffic",
+    "filters": [
+      "quic"
+    ],
+    "note": "HTTP/3 and other QUIC over UDP, usually port 443."
+  },
+  {
+    "group": "TLS",
+    "goal": "QUIC ClientHello (SNI readable)",
+    "filters": [
+      "quic && tls.handshake.type == 1"
+    ],
+    "note": "Wireshark decrypts QUIC Initial packets, so SNI and ALPN are visible as in TCP TLS."
+  },
+  {
+    "group": "TLS",
+    "goal": "UDP 443 not decoded as QUIC",
+    "filters": [
+      "udp.port == 443 && !quic"
+    ],
+    "note": "Opaque UDP on the HTTPS port. Could be another protocol, a tunnel, or QUIC Wireshark could not parse."
   },
   {
     "group": "ICMP",
