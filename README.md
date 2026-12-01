@@ -16,7 +16,7 @@ The folder is plain static files, so it also deploys unchanged to Cloudflare Pag
 | `data/bpf.json` | Capture filters and payload-offset expressions |
 | `data/tshark.json` | Command reference for triage, extraction, capture, and decryption |
 | `data/headers.json` | TCP flags, protocol values, header sizes, Zeek and Suricata anchors |
-| `data/patterns.json` | Attack and anomaly patterns with starting filters, GUI steps, and an optional `tonk` link to the matching TONK NET technique |
+| `data/patterns.json` | Attack and anomaly patterns with starting filters, GUI steps, and an optional `tonk` link to the matching TONK NET technique, or `attack` (a MITRE ATT&CK id) when TONK NET has no row for it |
 | `data/concepts.json` | Field notes, evidence handling first: hex decoding, handshake, teardown, fingerprinting, fragmentation, DNS, TLS and QUIC, HTTP, beaconing, BPF pitfalls, IPv6 |
 | `data/checklist.json` | Core analysis proficiencies, a self-assessment rubric |
 | `data/meta.json` | Versions used for verification and the changelog |

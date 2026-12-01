@@ -48,7 +48,7 @@ def runnable(f):
 # Column proportions per table family, so every table of a family shares one grid.
 GRIDS = {
     "ref": (22, 42, 36),      # Goal / Filter or Command / Note
-    "anchor": (22, 30, 48),   # anchors and the Zeek and Suricata table
+    "anchor": (20, 26, 54),   # anchors and Zeek/Suricata: short field, long meaning
     "pattern": (20, 34, 46),  # Pattern / Indicators / Start here
 }
 
@@ -140,6 +140,13 @@ def render_patterns(patterns):
                 raise SystemExit("patterns.json: unknown TONK NET page %r for %s" % (page, p["pattern"]))
             name += ('<a class="tonk-ref" href="%s%s.html#%s" target="_blank" rel="noopener" '
                      'title="Hunt %s on TONK NET">%s &#8599;</a>' % (TONK_NET, e(page), e(tid), e(tid), e(tid)))
+        elif p.get("attack"):
+            tid = p["attack"]
+            if not re.match(r"^T\d{4}(\.\d{3})?$", tid):
+                raise SystemExit("patterns.json: bad ATT&CK id %r for %s" % (tid, p["pattern"]))
+            path = tid.replace(".", "/")
+            name += ('<a class="tonk-ref" href="https://attack.mitre.org/techniques/%s/" target="_blank" rel="noopener" '
+                     'title="%s on MITRE ATT&amp;CK (no TONK NET row yet)">%s &#8599;</a>' % (e(path), e(tid), e(tid)))
         cell = "".join(code_line(f) for f in p["filters"])
         if p.get("action"):
             cell += '<span class="note">' + e(p["action"]) + "</span>"
