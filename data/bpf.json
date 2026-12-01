@@ -149,7 +149,23 @@
     "filters": [
       "tcp[tcpflags] & (tcp-fin|tcp-push|tcp-urg) == (tcp-fin|tcp-push|tcp-urg)"
     ],
-    "note": "Requires all three bits. A test with != 0 matches any one of them, which floods you with ordinary FIN and PSH traffic."
+    "note": "Requires all three bits. A test with != 0 matches any one of them, which floods you with ordinary FIN and PSH traffic. Full Christmas tree packets match too; use the exact form below to isolate the Nmap probe."
+  },
+  {
+    "group": "TCP flags",
+    "goal": "Nmap Xmas scan only",
+    "filters": [
+      "tcp[tcpflags] & 0x3f == 0x29"
+    ],
+    "note": "Exactly FIN, PSH, URG among the six classic flags, ignoring ECN bits."
+  },
+  {
+    "group": "TCP flags",
+    "goal": "Full Christmas tree packet",
+    "filters": [
+      "tcp[tcpflags] & 0x3f == 0x3f"
+    ],
+    "note": "All six classic flags, with or without ECE and CWR. Crafted traffic only."
   },
   {
     "group": "TCP flags",
@@ -222,6 +238,22 @@
       "ip[0] & 0x0f > 5"
     ],
     "note": "Low nibble of byte 0 is IHL in 32-bit words. Above 5 means options follow."
+  },
+  {
+    "group": "IP header",
+    "goal": "Land or self-addressed packet",
+    "filters": [
+      "ip[12:4] = ip[16:4] and not net 127.0.0.0/8"
+    ],
+    "note": "Source address equals destination. BPF reads only the outer header, so ICMP errors do not false-positive here the way a bare Wireshark comparison does."
+  },
+  {
+    "group": "IP header",
+    "goal": "Fragmented ICMP",
+    "filters": [
+      "ip[9] = 1 and (ip[6:2] & 0x1fff != 0 or ip[6] & 0x20 != 0)"
+    ],
+    "note": "Protocol byte 1 with MF set or a non-zero offset: every fragment of a fragmented ICMP datagram."
   },
   {
     "group": "IP header",
