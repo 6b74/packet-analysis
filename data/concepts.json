@@ -3,7 +3,7 @@
     "id": "hex-decode",
     "title": "Decoding IPv4 and TCP from raw hex",
     "body": [
-      "Work left to right using the offset tables in the Anchors section. Read the IPv4 header first, because IHL tells you where TCP begins. Then read TCP, because its data offset tells you where the payload begins. The 48 bytes below are a SYN from 10.1.1.5 to 203.0.113.10 port 80.",
+      "Work left to right using the offset tables in the Anchors section. Read the IPv4 header first, because IHL tells you where TCP begins. Then read TCP, because its data offset tells you where the payload begins. The 48 bytes above are a SYN from 10.1.1.5 to 203.0.113.10 port 80.",
       "IPv4, bytes 0 to 19: 45 is version 4 with IHL 5, so the header is 20 bytes. 00 is DSCP and ECN. 0030 is a total length of 48. 1c46 is the IP ID. 4000 sets DF with fragment offset 0. 40 is TTL 64, which suggests a Linux or macOS sender within a few hops. 06 is TCP. d771 is the header checksum. 0a010105 is 10.1.1.5, and cb00710a is 203.0.113.10.",
       "TCP, bytes 20 onward: c738 is source port 51000, and 0050 is destination port 80. 0a1b2c3d is the sequence number, and 00000000 is the acknowledgment, which is zero because ACK is not set. 70 puts the data offset at 7 words, a 28-byte header with 8 bytes of options. 02 is the flags byte with only SYN set. faf0 is a window of 64240. 4436 is the checksum, and 0000 is the urgent pointer.",
       "Options, the last 8 bytes: 02 04 05b4 is MSS 1460. 01 is a NOP pad. 03 03 07 is window scale with a shift of 7. With TTL 64, window 64240, and MSS, NOP, window scale in that order, the packet is consistent with a Linux client. Treat that as a hypothesis; one packet is not attribution."
