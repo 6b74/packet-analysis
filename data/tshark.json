@@ -105,7 +105,7 @@
     "group": "Capture and decryption",
     "goal": "Ring-buffer capture",
     "command": "tshark -i eth0 -f \"not port 22\" -b filesize:102400 -b files:20 -w cap.pcapng",
-    "note": "filesize is in kilobytes, so this writes 100 MB files and keeps 20."
+    "note": "filesize is in kilobytes, so this writes 100 MB files and keeps 20. -f is a capture filter and works only with -i."
   },
   {
     "group": "Capture and decryption",
@@ -153,7 +153,7 @@
     "group": "tcpdump",
     "goal": "Ring buffer by time",
     "command": "tcpdump -i eth0 -nn -s 0 -B 4096 -G 300 -W 288 -w hunt_%Y%m%d_%H%M%S.pcap",
-    "note": "Five-minute files, 288 kept, about 24 hours. -B raises the kernel buffer in KiB to reduce drops."
+    "note": "Five-minute files, 288 kept, about 24 hours. -B raises the kernel buffer in KiB to reduce drops. Debian and Ubuntu builds drop to the tcpdump user after opening the interface, so the second rotated file fails with Permission denied unless the directory is writable by tcpdump or -Z root is given."
   },
   {
     "group": "tcpdump",

@@ -6,12 +6,12 @@
 <title>[TONK] Packet Analysis</title>
 <meta name="description" content="Wireshark display filters, BPF capture filters, tshark workflows, protocol anchors and analysis notes for packet-level investigation and GCIA study.">
 <link rel="icon" type="image/png" sizes="32x32" href="assets/img/goose-32.png"><link rel="icon" type="image/png" sizes="96x96" href="assets/img/goose-96.png"><link rel="apple-touch-icon" href="assets/img/goose-180.png">
-<link rel="stylesheet" href="assets/site.css?v=b9e146bfbd">
+<link rel="stylesheet" href="assets/site.css?v=118472d612">
 <link rel="stylesheet" href="assets/tonk-theme.css?v=21a4270f55"><script src="assets/tonk-theme.js?v=b5da08e07d"></script><!-- tonk-theme -->
 </head>
 <body>
 <header class="top">
-  <a class="brand" href="./"><i class="tonk-pip" aria-hidden="true"></i>TONK <span>&middot; packet analysis</span></a>
+  <span class="brand"><i class="tonk-pip" aria-hidden="true"></i><a href="https://hunt.6b74.dev/" title="TONK hunt reference">TONK</a>&nbsp;<a class="here" href="./">&middot; packet analysis</a></span>
   <div class="top-right">
     <a class="top-link" href="https://github.com/6b74/packet-analysis" target="_blank" rel="noopener">source</a>
     <span data-tonk-theme></span>
@@ -202,6 +202,8 @@
 <table><thead><tr><th>Goal</th><th>Filter</th><th>Note</th></tr></thead><tbody>
 <tr class="entry"><td>ICMP echo requests</td><td><div class="cmd"><code>icmp.type == 8</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Reachability probes or ICMP tunneling. Compare payload sizes across packets.</td></tr>
 <tr class="entry"><td>Destination unreachable</td><td><div class="cmd"><code>icmp.type == 3</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Contains the original IP header inside the payload. Expand it to see the probed flow.</td></tr>
+<tr class="entry"><td>Port unreachable or administratively prohibited</td><td><div class="cmd"><code>icmp.type == 3 &amp;&amp; (icmp.code == 3 || icmp.code == 13)</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Code 3 answers a UDP probe to a closed port, so a burst from one host maps a UDP scan. Code 13 is a firewall or ACL refusing the traffic outright. Expand the quoted header to see what was probed.</td></tr>
+<tr class="entry"><td>Fragmentation needed (PMTU)</td><td><div class="cmd"><code>icmp.type == 3 &amp;&amp; icmp.code == 4</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Carries the next-hop MTU. Blocking these breaks path MTU discovery and produces stalled large transfers.</td></tr>
 </tbody></table>
 <h3>ARP</h3>
 <table><thead><tr><th>Goal</th><th>Filter</th><th>Note</th></tr></thead><tbody>
@@ -307,6 +309,7 @@
 <tr class="entry"><td>ICMP echo requests</td><td><div class="cmd"><code>icmp[icmptype] == icmp-echo</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Use icmp-echoreply for replies.</td></tr>
 <tr class="entry"><td>Oversized echo requests</td><td><div class="cmd"><code>icmp[icmptype] == icmp-echo and greater 200</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Default pings are small. Large or repeating payloads suggest ICMP tunneling.</td></tr>
 <tr class="entry"><td>Destination unreachable</td><td><div class="cmd"><code>icmp[icmptype] == icmp-unreach</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Carries the original header, which shows what was probed.</td></tr>
+<tr class="entry"><td>Port unreachable or administratively prohibited</td><td><div class="cmd"><code>icmp[icmptype] == icmp-unreach and (icmp[icmpcode] == 3 or icmp[icmpcode] == 13)</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Code byte is icmp[1]. Code 3 is the closed-port answer to a UDP scan; code 13 is an explicit filter block.</td></tr>
 <tr class="entry"><td>Time exceeded</td><td><div class="cmd"><code>icmp[icmptype] == icmp-timxceed</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Traceroute and TTL-limited probing.</td></tr>
 <tr class="entry"><td>ARP replies</td><td><div class="cmd"><code>arp[6:2] = 2</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Opcode at ARP bytes 6 and 7. Unsolicited replies are the spoofing signal.</td></tr>
 </tbody></table>
@@ -337,7 +340,8 @@
 <tr class="entry"><td>TCP behind extension headers</td><td><div class="cmd"><code>ip6 protochain 6</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Walks the extension header chain. Plain tcp and fixed ip6[] offsets both miss these packets. Offline only: protochain compiles to a BPF loop with backward jumps, which the Linux kernel filter rejects (tcpdump prints &quot;Kernel filter failed: Invalid argument&quot; and filters in userspace, which can drop packets at high rates). For live capture use ip6[6] = 6 or tcp and accept missing TCP behind extension headers.</td></tr>
 </tbody></table>
 <!-- /build:bpf --></div></section>
-  <section id="tshark"><h2>tshark</h2><p class="note">Use <code>-Y</code> for display filters. <code>-R</code> is deprecated. <code>-q</code> with <code>-z</code> suppresses per-packet output.</p><div id="tshark-body"><!-- build:tshark -->
+  <section id="tshark"><h2>tshark</h2><p class="note">Use <code>-Y</code> for display filters. <code>-R</code> is deprecated. <code>-q</code> with <code>-z</code> suppresses per-packet output. <code>-f</code> takes a BPF capture filter and works only with a live <code>-i</code> capture: with <code>-r</code> tshark refuses it, so offline subsetting always uses <code>-Y</code>.</p>
+  <p class="note">tcpdump on Debian and Ubuntu drops privileges to the <code>tcpdump</code> user after opening the interface. With <code>-G</code> rotation the second file then fails with <code>Permission denied</code> unless the output directory is writable by <code>tcpdump</code> or you pass <code>-Z root</code>.</p><div id="tshark-body"><!-- build:tshark -->
 <h3>Triage</h3>
 <table><thead><tr><th>Goal</th><th>Command</th><th>Note</th></tr></thead><tbody>
 <tr class="entry"><td>Capture metadata</td><td><div class="cmd"><code>capinfos -a -e -u file.pcapng</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Confirm duration, encapsulation, and timestamp precision before analysis.</td></tr>
@@ -369,7 +373,7 @@
 </tbody></table>
 <h3>Capture and decryption</h3>
 <table><thead><tr><th>Goal</th><th>Command</th><th>Note</th></tr></thead><tbody>
-<tr class="entry"><td>Ring-buffer capture</td><td><div class="cmd"><code>tshark -i eth0 -f &quot;not port 22&quot; -b filesize:102400 -b files:20 -w cap.pcapng</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>filesize is in kilobytes, so this writes 100 MB files and keeps 20.</td></tr>
+<tr class="entry"><td>Ring-buffer capture</td><td><div class="cmd"><code>tshark -i eth0 -f &quot;not port 22&quot; -b filesize:102400 -b files:20 -w cap.pcapng</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>filesize is in kilobytes, so this writes 100 MB files and keeps 20. -f is a capture filter and works only with -i.</td></tr>
 <tr class="entry"><td>Decrypt TLS with a key log</td><td><div class="cmd"><code>tshark -r file.pcapng -o tls.keylog_file:keys.log -Y http2</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Requires the NSS key log written by the client during the session.</td></tr>
 <tr class="entry"><td>Write a client key log</td><td><div class="cmd"><code>SSLKEYLOGFILE=$HOME/keys.log &lt;client&gt;</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Set before the client starts. Browsers and many libraries honor this variable.</td></tr>
 </tbody></table>
@@ -380,7 +384,7 @@
 <tr class="entry"><td>Show MAC addresses</td><td><div class="cmd"><code>tcpdump -nn -e -r file.pcapng arp</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>-e prints the Ethernet header; needed for ARP and VLAN work.</td></tr>
 <tr class="entry"><td>Absolute timestamps</td><td><div class="cmd"><code>tcpdump -nn -tttt -r file.pcapng</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Readable date and time per line for correlation with logs.</td></tr>
 <tr class="entry"><td>Full-size forensic capture</td><td><div class="cmd"><code>tcpdump -i eth0 -nn -s 0 -U -w hunt.pcap</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>-s 0 uses the maximum snap length; -U flushes each packet so an interrupted capture still has data.</td></tr>
-<tr class="entry"><td>Ring buffer by time</td><td><div class="cmd"><code>tcpdump -i eth0 -nn -s 0 -B 4096 -G 300 -W 288 -w hunt_%Y%m%d_%H%M%S.pcap</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Five-minute files, 288 kept, about 24 hours. -B raises the kernel buffer in KiB to reduce drops.</td></tr>
+<tr class="entry"><td>Ring buffer by time</td><td><div class="cmd"><code>tcpdump -i eth0 -nn -s 0 -B 4096 -G 300 -W 288 -w hunt_%Y%m%d_%H%M%S.pcap</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Five-minute files, 288 kept, about 24 hours. -B raises the kernel buffer in KiB to reduce drops. Debian and Ubuntu builds drop to the tcpdump user after opening the interface, so the second rotated file fails with Permission denied unless the directory is writable by tcpdump or -Z root is given.</td></tr>
 <tr class="entry"><td>Pipe live packets into Zeek</td><td><div class="cmd"><code>tcpdump -i eth0 -nn -s 0 -U -w - | zeek -r -</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Zeek writes its logs in the current directory.</td></tr>
 <tr class="entry"><td>Compile a filter without capturing</td><td><div class="cmd"><code>tcpdump -d &#x27;tcp[13] = 0x02&#x27;</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Prints the BPF program. Use it to check syntax and see how an expression compiles.</td></tr>
 </tbody></table>
@@ -400,6 +404,7 @@
 <h3>Common protocol values</h3>
 <table><thead><tr><th>Protocol</th><th>Field</th><th>Values</th></tr></thead><tbody>
 <tr class="entry"><td>ICMP</td><td>type</td><td>0 echo reply, 3 destination unreachable, 8 echo request, 11 time exceeded</td></tr>
+<tr class="entry"><td>ICMP</td><td>type 3 codes</td><td>0 net unreachable, 1 host unreachable, 2 protocol unreachable, 3 port unreachable, 4 fragmentation needed and DF set, 13 administratively prohibited</td></tr>
 <tr class="entry"><td>DNS</td><td>QTYPE</td><td>1 A, 2 NS, 5 CNAME, 12 PTR, 15 MX, 16 TXT, 28 AAAA, 251 IXFR, 252 AXFR, 255 ANY</td></tr>
 <tr class="entry"><td>DNS</td><td>RCODE</td><td>0 NOERROR, 1 FORMERR, 2 SERVFAIL, 3 NXDOMAIN, 5 REFUSED</td></tr>
 <tr class="entry"><td>ARP</td><td>opcode</td><td>1 request, 2 reply</td></tr>
@@ -549,7 +554,7 @@
 </main>
 
 <footer>
-  <span>TONK &middot; Packet Analysis</span>
+  <span><a href="https://hunt.6b74.dev/">TONK</a> &middot; Packet Analysis</span>
   <span><i class="tonk-pip" aria-hidden="true" style="width:5px;height:5px;margin-right:7px"></i>built by <a href="https://6b74.dev">KT</a> &middot; 6b74</span>
 </footer>
 <script src="assets/site.js?v=06dd57df04"></script>

@@ -457,6 +457,14 @@
   },
   {
     "group": "ICMP and ARP",
+    "goal": "Port unreachable or administratively prohibited",
+    "filters": [
+      "icmp[icmptype] == icmp-unreach and (icmp[icmpcode] == 3 or icmp[icmpcode] == 13)"
+    ],
+    "note": "Code byte is icmp[1]. Code 3 is the closed-port answer to a UDP scan; code 13 is an explicit filter block."
+  },
+  {
+    "group": "ICMP and ARP",
     "goal": "Time exceeded",
     "filters": [
       "icmp[icmptype] == icmp-timxceed"
