@@ -63,6 +63,11 @@
         "0 echo reply, 3 destination unreachable, 8 echo request, 11 time exceeded"
       ],
       [
+        "ICMP",
+        "type 3 codes",
+        "0 net unreachable, 1 host unreachable, 2 protocol unreachable, 3 port unreachable, 4 fragmentation needed and DF set, 13 administratively prohibited"
+      ],
+      [
         "DNS",
         "QTYPE",
         "1 A, 2 NS, 5 CNAME, 12 PTR, 15 MX, 16 TXT, 28 AAAA, 251 IXFR, 252 AXFR, 255 ANY"

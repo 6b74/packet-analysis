@@ -313,6 +313,22 @@
     "note": "Contains the original IP header inside the payload. Expand it to see the probed flow."
   },
   {
+    "group": "ICMP",
+    "goal": "Port unreachable or administratively prohibited",
+    "filters": [
+      "icmp.type == 3 && (icmp.code == 3 || icmp.code == 13)"
+    ],
+    "note": "Code 3 answers a UDP probe to a closed port, so a burst from one host maps a UDP scan. Code 13 is a firewall or ACL refusing the traffic outright. Expand the quoted header to see what was probed."
+  },
+  {
+    "group": "ICMP",
+    "goal": "Fragmentation needed (PMTU)",
+    "filters": [
+      "icmp.type == 3 && icmp.code == 4"
+    ],
+    "note": "Carries the next-hop MTU. Blocking these breaks path MTU discovery and produces stalled large transfers."
+  },
+  {
     "group": "ARP",
     "goal": "ARP replies",
     "filters": [

@@ -135,6 +135,10 @@ ech_hello_body = b"\x03\x03" + bytes(32) + b"\x00" + b"\x00\x02\x13\x01" + b"\x0
 ech_hello = b"\x01" + len(ech_hello_body).to_bytes(3, "big") + ech_hello_body
 pkts.append(Ether(src=MAC_C, dst=MAC_S) / IP(src=CLIENT, dst=SERVER) / TCP(sport=51401, dport=443, flags="PA", seq=1, ack=1) / Raw(tls_record(0x16, ech_hello)))
 
+# ICMP administratively prohibited (firewall block) and fragmentation needed
+pkts.append(Ether() / IP(src="10.1.1.254", dst=CLIENT) / ICMP(type=3, code=13) / IPerror(src=CLIENT, dst=SERVER) / TCP(sport=51950, dport=3389, flags="S"))
+pkts.append(Ether() / IP(src="10.1.1.254", dst=CLIENT) / ICMP(type=3, code=4, nexthopmtu=1400) / IPerror(src=CLIENT, dst=SERVER, flags="DF") / TCP(sport=51951, dport=443, flags="PA"))
+
 # --- BPF coverage and negative controls ---
 from scapy.layers.l2 import Dot1Q
 
