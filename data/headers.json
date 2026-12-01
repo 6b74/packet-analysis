@@ -420,7 +420,7 @@
     ]
   },
   {
-    "title": "Default OS values (study item: passive fingerprinting)",
+    "title": "Default OS values (passive fingerprinting)",
     "columns": [
       "Stack",
       "Initial TTL",
