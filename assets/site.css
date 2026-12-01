@@ -40,6 +40,7 @@ header.top{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:
 nav.toc{flex-basis:100%;display:flex;flex-wrap:wrap;gap:2px;background:var(--bg3);border:1px solid var(--line);border-radius:4px;padding:3px;width:fit-content;max-width:100%}
 nav.toc a{font:600 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--text2);padding:4px 10px;border-radius:4px;text-decoration:none}
 nav.toc a:hover{color:var(--text);background:var(--bg4)}
+nav.toc a.active{background:var(--accent2);color:var(--on-accent)}
 
 /* content column */
 .wrap{max-width:940px;margin:0 auto;padding:8px 20px 64px}
@@ -48,6 +49,10 @@ section{margin-top:34px}
 h2{display:flex;align-items:center;gap:0;margin:0 0 10px;padding-bottom:8px;border-bottom:1px solid var(--line);
   font:700 11.5px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--text2)}
 h2::before{content:'';width:6px;height:6px;margin-right:10px;background:var(--accent2);transform:rotate(45deg);border-radius:1px;flex:none}
+.h2-act{all:unset;cursor:pointer;margin-left:auto;font:600 10.5px var(--mono);letter-spacing:.08em;text-transform:none;color:var(--text3);padding:2px 6px;border-radius:3px}
+.h2-act:hover{color:var(--accent)}
+.h2-act:focus-visible{outline:1px solid var(--accent);outline-offset:1px}
+.h2-act[hidden]{display:none}
 h3{font:600 13px var(--sans);margin:20px 0 6px;color:var(--text)}
 p{margin:6px 0;max-width:72ch}
 .note{color:var(--text2);font-size:13px}
