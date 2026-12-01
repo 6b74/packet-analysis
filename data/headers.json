@@ -65,7 +65,7 @@
       [
         "DNS",
         "QTYPE",
-        "1 A, 2 NS, 5 CNAME, 12 PTR, 15 MX, 16 TXT, 28 AAAA, 255 ANY"
+        "1 A, 2 NS, 5 CNAME, 12 PTR, 15 MX, 16 TXT, 28 AAAA, 251 IXFR, 252 AXFR, 255 ANY"
       ],
       [
         "DNS",
@@ -101,6 +101,11 @@
         "Kerberos",
         "msg-type",
         "10 AS-REQ, 11 AS-REP, 12 TGS-REQ, 13 TGS-REP, 30 KRB-ERROR"
+      ],
+      [
+        "ICMPv6",
+        "type",
+        "1 unreachable, 3 time exceeded, 128 echo request, 129 echo reply, 133 RS, 134 RA, 135 NS, 136 NA"
       ]
     ]
   },
@@ -236,6 +241,51 @@
         "20+",
         "Options",
         "Present only when IHL is above 5"
+      ]
+    ]
+  },
+  {
+    "title": "IPv6 byte offsets",
+    "columns": [
+      "Bytes",
+      "Field",
+      "BPF and note"
+    ],
+    "rows": [
+      [
+        "0-3",
+        "Version (4 bits), traffic class (8), flow label (20)",
+        "ip6[0] >> 4 is 6"
+      ],
+      [
+        "4-5",
+        "Payload length",
+        "ip6[4:2], excludes the fixed 40-byte header"
+      ],
+      [
+        "6",
+        "Next header",
+        "ip6[6]: 6 TCP, 17 UDP, 58 ICMPv6, 0 hop-by-hop, 43 routing, 44 fragment"
+      ],
+      [
+        "7",
+        "Hop limit",
+        "ip6[7], the IPv6 TTL. Same defaults: 64 Linux and macOS, 128 Windows, 255 network gear"
+      ],
+      [
+        "8-23",
+        "Source address",
+        "ip6[8:4] reads the first 32 bits"
+      ],
+      [
+        "24-39",
+        "Destination address",
+        ""
+      ],
+      [
+        "40+",
+        "Extension headers or upper layer",
+        "Fixed 40-byte header, no IHL. Extension headers chain through their own next-header fields"
       ]
     ]
   },
@@ -410,7 +460,12 @@
       [
         "Zeek conn.log",
         "conn_state SF",
-        "Normal establishment and normal close"
+        "Normal establishment and normal FIN teardown. Requires both"
+      ],
+      [
+        "Zeek conn.log",
+        "conn_state S1",
+        "Established, not terminated. A session that times out without FIN or RST lands here, not in SF"
       ],
       [
         "Zeek conn.log",
@@ -425,7 +480,7 @@
       [
         "Zeek conn.log",
         "conn_state OTH",
-        "Traffic seen mid-stream or without a clean handshake"
+        "No SYN seen: traffic picked up mid-stream, such as a capture that started after the handshake"
       ],
       [
         "Zeek conn.log",

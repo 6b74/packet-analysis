@@ -344,5 +344,69 @@
       "vlan.id == 100"
     ],
     "note": "Wireshark decodes the tag for you. BPF does not, which is why the vlan keyword matters at capture time."
+  },
+  {
+    "group": "TCP",
+    "goal": "Segments carrying data",
+    "filters": [
+      "tcp.len > 0"
+    ],
+    "note": "Every data-bearing segment regardless of PSH. The display-filter equivalent of the BPF payload-length formula."
+  },
+  {
+    "group": "UDP and DNS",
+    "goal": "DNS over TCP",
+    "filters": [
+      "tcp.port == 53 && dns"
+    ],
+    "note": "Truncated responses retried over TCP, zone transfers, and some tunnels."
+  },
+  {
+    "group": "UDP and DNS",
+    "goal": "Zone transfer requests",
+    "filters": [
+      "dns.qry.type == 252 || dns.qry.type == 251"
+    ],
+    "note": "252 AXFR, 251 IXFR. From anything other than a secondary name server, this is reconnaissance."
+  },
+  {
+    "group": "IPv6",
+    "goal": "All IPv6",
+    "filters": [
+      "ipv6"
+    ],
+    "note": "Check for it even on networks described as IPv4-only."
+  },
+  {
+    "group": "IPv6",
+    "goal": "Low hop limit",
+    "filters": [
+      "ipv6.hlim < 10"
+    ],
+    "note": "Hop limit is the IPv6 TTL."
+  },
+  {
+    "group": "IPv6",
+    "goal": "Router advertisements",
+    "filters": [
+      "icmpv6.type == 134"
+    ],
+    "note": "Confirm the source is a real router. Rogue RAs redirect traffic without any DHCP."
+  },
+  {
+    "group": "IPv6",
+    "goal": "Neighbor discovery",
+    "filters": [
+      "icmpv6.type == 135 || icmpv6.type == 136"
+    ],
+    "note": "ARP's replacement. Look for one address advertised by more than one MAC."
+  },
+  {
+    "group": "IPv6",
+    "goal": "Extension headers present",
+    "filters": [
+      "ipv6.nxt == 0 || ipv6.nxt == 43 || ipv6.nxt == 44 || ipv6.nxt == 60"
+    ],
+    "note": "Hop-by-hop, routing, fragment, destination options. Uncommon on ordinary traffic and useful for evasion."
   }
 ]
