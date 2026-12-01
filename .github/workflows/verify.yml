@@ -1,0 +1,24 @@
+name: verify-filters
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "0 6 * * 1"
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Wireshark CLI and tcpdump
+        run: |
+          sudo apt-get update -q
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q tshark tcpdump
+          tshark --version | head -1
+      - name: Install scapy
+        run: pip install scapy
+      - name: Generate sample capture
+        run: python3 tools/make_sample.py
+      - name: Validate every filter
+        run: python3 tools/verify.py

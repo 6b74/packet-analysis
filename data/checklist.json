@@ -1,0 +1,14 @@
+[
+  {"id": "headers", "text": "Decode IPv4, TCP, and UDP headers from raw hex without Wireshark"},
+  {"id": "handshake", "text": "Reproduce the three-way handshake and both teardown styles in a lab capture"},
+  {"id": "bpf-offsets", "text": "Write a BPF payload-offset filter and explain every term"},
+  {"id": "scan-types", "text": "Classify scan types from flag combinations alone"},
+  {"id": "fingerprint", "text": "Explain TTL, IP ID, window size, and option order as passive fingerprint fields"},
+  {"id": "dns-tunnel", "text": "Identify DNS tunneling from query type, length, and volume"},
+  {"id": "tls-hello", "text": "Read a TLS ClientHello: SNI, ALPN, cipher suites, extensions"},
+  {"id": "fragments", "text": "Explain how overlapping fragments create an IDS ambiguity"},
+  {"id": "suricata", "text": "Parse a Suricata rule: action, header, options, sid"},
+  {"id": "zeek", "text": "Map each Zeek log entry back to the packets that produced it using uid"},
+  {"id": "beacon", "text": "Detect a fixed-interval beacon from timestamps alone"},
+  {"id": "ring", "text": "Run a ring-buffer tshark capture and a full triage pass in under 15 minutes"}
+]
