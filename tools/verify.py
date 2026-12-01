@@ -83,6 +83,22 @@ PRECISION = [
      "without vlan, the tagged SYN is invisible"),
     ("bpf", "udp port 5355 and udp[10] & 0x80 != 0", 1,
      "LLMNR response bit isolates the answer, not the query"),
+    ("bpf", "tcp port 8090 and ip[2:2] - ((ip[0] & 0x0f) << 2) - ((tcp[12] & 0xf0) >> 2) != 0", 1,
+     "payload formula finds the ACK-only bulk segment and ignores the padded pure ACK"),
+    ("bpf", "tcp port 8090 and tcp[tcpflags] & (tcp-push|tcp-ack) == (tcp-push|tcp-ack)", 0,
+     "PSH+ACK filter misses the ACK-only bulk segment"),
+    ("bpf", "tcp port 53 and tcp[((tcp[12] & 0xf0) >> 2) + 4] & 0x80 != 0", 1,
+     "DNS over TCP response found at payload offset 4"),
+    ("bpf", "tcp port 53 and tcp[((tcp[12] & 0xf0) >> 2) + 2] & 0x80 != 0", 0,
+     "UDP-style offset 2 reads the transaction ID on TCP, not the flags"),
+    ("bpf", "tcp[tcpflags] & (tcp-syn|tcp-ack) == tcp-syn and tcp dst port 443 and src port 51800", 0,
+     "bare tcp[] offsets match IPv4 only and miss the IPv6 SYN"),
+    ("bpf", "ip6[6] = 6 and ip6[53] & 0x12 = 0x02", 1,
+     "ip6[] offsets find the IPv6 SYN with no extension headers"),
+    ("bpf", "ip6 and tcp dst port 443", 1,
+     "plain tcp misses the SYN behind a hop-by-hop header"),
+    ("bpf", "ip6 protochain 6", 2,
+     "protochain walks extension headers and finds both IPv6 SYNs"),
 ]
 
 

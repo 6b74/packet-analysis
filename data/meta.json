@@ -4,8 +4,12 @@
     "tshark": "4.2.2",
     "tcpdump": "4.99.4"
   },
-  "last_verified": "2026-11-30",
+  "last_verified": "2026-12-01",
   "changelog": [
+    {
+      "date": "2026-12-01",
+      "change": "Zeek S1 state, non-empty TCP payload formula, DNS over TCP offsets, IPv6 anchors and filters, precision tests for each"
+    },
     {
       "date": "2026-11-30",
       "change": "Merged and corrected the tcpdump cheat sheet BPF set (65 expressions), added byte-offset maps, OS default values, a worked hex decode, BPF pitfalls, tcpdump commands, and precision tests for corrected filters. Search now covers the workflow and checklist."
