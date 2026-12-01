@@ -1,34 +1,43 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Packet Analysis Index</title>
+<title>[TONK] Packet Analysis</title>
 <meta name="description" content="Wireshark display filters, BPF capture filters, tshark workflows, protocol anchors and analysis notes for packet-level investigation and GCIA study.">
-<link rel="icon" href="data:,">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/img/goose-32.png"><link rel="icon" type="image/png" sizes="96x96" href="assets/img/goose-96.png"><link rel="apple-touch-icon" href="assets/img/goose-180.png">
 <link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="assets/tonk-theme.css"><script src="assets/tonk-theme.js"></script><!-- tonk-theme -->
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <h1>Packet Analysis Index</h1>
-    <p class="lede">Wireshark display filters, BPF capture filters, tshark workflows, protocol anchors, and analysis notes for packet-level investigation and GCIA study.</p>
-    <p class="meta" id="meta"></p>
-    <input id="q" class="search" type="search" placeholder="Filter everything (for example: retransmission, dns, tls, offset)" aria-label="Filter index">
-    <p class="note" id="count" aria-live="polite"></p>
-    <nav class="toc" aria-label="Sections">
-      <a href="#concepts">Concepts</a>
-      <a href="#wireshark">Wireshark</a>
-      <a href="#bpf">BPF</a>
-      <a href="#tshark">tshark</a>
-      <a href="#headers">Anchors</a>
-      <a href="#zeek">Zeek and Suricata</a>
-      <a href="#patterns">Patterns</a>
-      <a href="#workflow">Workflow</a>
-      <a href="#checklist">Checklist</a>
-    </nav>
-  </header>
+<header class="top">
+  <a class="brand" href="./"><i class="tonk-pip" aria-hidden="true"></i>TONK <span>&middot; packet analysis</span></a>
+  <div class="top-right">
+    <a class="top-link" href="https://github.com/6b74/packet-analysis" target="_blank" rel="noopener">source</a>
+    <span data-tonk-theme></span>
+  </div>
+</header>
 
+<div class="hero">
+  <h1>Packet Analysis</h1>
+  <p class="sub">Wireshark display filters, BPF capture filters, tshark and tcpdump workflows, protocol anchors, and analysis notes for packet-level investigation and GCIA study.</p>
+  <p class="meta" id="meta"></p>
+  <input id="q" class="search" type="search" placeholder="Filter everything (for example: retransmission, dns, tls, offset)" aria-label="Filter index">
+  <p class="count" id="count" aria-live="polite"></p>
+  <nav class="toc" aria-label="Sections">
+    <a href="#concepts">Concepts</a>
+    <a href="#wireshark">Wireshark</a>
+    <a href="#bpf">BPF</a>
+    <a href="#tshark">tshark</a>
+    <a href="#headers">Anchors</a>
+    <a href="#zeek">Zeek and Suricata</a>
+    <a href="#patterns">Patterns</a>
+    <a href="#workflow">Workflow</a>
+    <a href="#checklist">Checklist</a>
+  </nav>
+</div>
+
+<main class="wrap">
   <section id="concepts"><h2>Concepts</h2><div id="concepts-body"></div></section>
   <section id="wireshark"><h2>Wireshark display filters</h2><p class="note">Field names are case-sensitive. Verify any name with the filter autocomplete or <code>tshark -G fields</code>.</p><div id="wireshark-body"></div></section>
   <section id="bpf"><h2>BPF capture filters</h2><p class="caveat">Capture filters run before anything is written. Use them to limit volume, never to hide evidence you may need.</p><div id="bpf-body"></div></section>
@@ -53,11 +62,13 @@
 
   <section id="checklist"><h2>GCIA study checklist</h2><p class="note">Progress is saved in this browser only.</p><p class="progress" id="progress"></p><div id="checklist-body"></div></section>
 
-  <footer>
-    <p>Reference only. Every filter and BPF expression in this index is compiled against the versions listed above by <code>tools/verify.py</code>. Confirm against your own build before relying on it in an exam or an investigation.</p>
-    <p>Source and data: <a href="https://github.com/6b74/packet-analysis">github.com/6b74/packet-analysis</a>. Add entries by editing the files in <code>data/</code>.</p>
-  </footer>
-</div>
+  <p class="note" style="margin-top:40px">Reference only. Every display filter and BPF expression here is compiled and run against a sample capture by <code>tools/verify.py</code> on each push and weekly. Confirm against your own build before relying on it in an exam or an investigation. Add entries by editing <code>data/</code>.</p>
+</main>
+
+<footer>
+  <span>TONK &middot; Packet Analysis</span>
+  <span><i class="tonk-pip" aria-hidden="true" style="width:5px;height:5px;margin-right:7px"></i>built by <a href="https://6b74.dev">KT</a> &middot; 6b74</span>
+</footer>
 <script src="assets/site.js"></script>
 </body>
 </html>

@@ -1,88 +1,95 @@
-/* Palette: neutral ground, one blue accent (links, focus), amber for caveats.
-   Layout: single reference column, 900px max. Type: system sans for prose, system mono for code. */
-:root {
-  --bg: #f6f7f9; --panel: #fff; --fg: #14171c; --muted: #5b6370;
-  --line: #d9dde3; --accent: #1f5fae; --code: #eef2f7; --warn: #8a5b00;
-  color-scheme: light;
+/* Packet analysis index, styled on the TONK family tokens.
+   Colors, type and the theme picker come from assets/tonk-theme.css and
+   assets/tonk-theme.js (verbatim copies of the shared TONK files). This file only
+   lays out the page, using the token names: --bg..--bg4, --panel, --line/--line2,
+   --text/--text2/--text3, --accent (ink) / --accent2 (fill), --amber, --mono, --sans.
+   Header, hero and footer follow the playbooks pages. Type floor: 10.5px. */
+
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--text);font:14px/1.6 var(--sans)}
+a{color:var(--accent)}
+:focus-visible{outline:1px solid var(--accent);outline-offset:2px}
+
+/* header: wordmark, page label, theme picker */
+header.top{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:14px;flex-wrap:wrap;
+  padding:9px 18px;background:color-mix(in srgb,var(--bg) 97%,transparent);border-bottom:1px solid var(--line)}
+.brand{display:inline-flex;align-items:center;font:700 14px var(--mono);letter-spacing:.06em;color:var(--text);white-space:nowrap;text-decoration:none}
+.brand span{color:var(--text2);font-weight:400}
+.top-right{margin-left:auto;display:flex;align-items:center;gap:12px}
+.top-link{font:12px var(--mono);color:var(--text2);text-decoration:none}
+.top-link:hover{color:var(--text)}
+
+/* hero: left aligned, lines up with the content column */
+.hero{padding:22px max(20px,calc((100% - 900px) / 2)) 18px;background:var(--bg2);border-bottom:1px solid var(--line)}
+.hero h1{font:700 24px var(--sans);margin:0 0 6px;letter-spacing:0;text-wrap:balance}
+.hero .sub{max-width:880px;font-size:14px;color:var(--text2);margin:0}
+.hero .meta{font:11px var(--mono);color:var(--text3);margin:8px 0 0;max-width:none}
+.search{width:100%;margin-top:16px;padding:9px 12px;font:13px var(--mono);color:var(--text);background:var(--bg);border:1px solid var(--line2);border-radius:4px}
+.search::placeholder{color:var(--text3)}
+.search:focus{outline:1px solid var(--accent);border-color:var(--accent)}
+.count{font:11px var(--mono);color:var(--text3);margin:6px 0 0;min-height:1em}
+nav.toc{display:flex;flex-wrap:wrap;gap:2px;margin-top:12px;background:var(--bg3);border:1px solid var(--line);border-radius:4px;padding:3px;width:fit-content;max-width:100%}
+nav.toc a{font:600 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--text2);padding:4px 10px;border-radius:4px;text-decoration:none}
+nav.toc a:hover{color:var(--text);background:var(--bg4)}
+
+/* content column */
+.wrap{max-width:940px;margin:0 auto;padding:8px 20px 64px}
+section{margin-top:34px;scroll-margin-top:64px}
+h2{display:flex;align-items:center;gap:0;margin:0 0 10px;padding-bottom:8px;border-bottom:1px solid var(--line);
+  font:700 11.5px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--text2)}
+h2::before{content:'';width:6px;height:6px;margin-right:10px;background:var(--accent2);transform:rotate(45deg);border-radius:1px;flex:none}
+h3{font:600 13px var(--sans);margin:20px 0 6px;color:var(--text)}
+p{margin:6px 0;max-width:72ch}
+.note{color:var(--text2);font-size:13px}
+.caveat{color:var(--amber);font-size:13px}
+ol.steps{padding-left:20px;margin:6px 0}
+ol.steps li{margin:5px 0;max-width:72ch}
+
+/* tables */
+table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:4px;
+  font-size:13px;display:block;overflow-x:auto;margin:6px 0 12px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font:600 10.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--text3);background:var(--bg2)}
+tr:last-child td{border-bottom:none}
+tbody tr:hover td{background:var(--bg3)}
+
+/* code and copy */
+code,.c{font:12.5px var(--mono);color:var(--code-ink);background:var(--bg3);border:1px solid var(--line);padding:0 5px;border-radius:3px;word-break:break-word}
+.cmd{display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap;margin:3px 0}
+.cmd{align-items:center}
+.cmd code{flex:1 1 180px;white-space:pre-wrap;padding:3px 7px}
+button.copy{all:unset;cursor:pointer;box-sizing:border-box;font:600 10.5px var(--mono);letter-spacing:.05em;color:var(--text2);
+  border:1px solid var(--line2);border-radius:4px;padding:2px 8px;background:var(--bg3)}
+button.copy:hover{color:var(--text);border-color:var(--accent)}
+button.copy:focus-visible{outline:1px solid var(--accent);outline-offset:1px}
+pre.hex{font:12.5px/1.6 var(--mono);color:var(--code-ink);background:var(--bg3);border:1px solid var(--line);padding:10px 12px;border-radius:4px;overflow-x:auto;margin:8px 0}
+
+/* concept cards */
+.card{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:14px 16px;margin:12px 0}
+.card h3{margin-top:0;font:700 15px var(--sans)}
+.card > .note{font:600 10.5px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--text3);margin-top:12px}
+ul.look{padding-left:20px;margin:6px 0}
+ul.look li{margin:3px 0}
+
+/* checklist */
+.check{display:flex;gap:10px;align-items:flex-start;margin:4px 0;padding:8px 10px;background:var(--bg3);border:1px solid var(--line);border-radius:4px}
+.check:hover{border-color:var(--line2)}
+.check input{margin-top:4px}
+.check input:checked + label{color:var(--text3);text-decoration:line-through;text-decoration-color:var(--text3)}
+.progress{font:11px var(--mono);color:var(--green)}
+
+.hidden{display:none!important}
+
+/* footer, as on the TONK landing page */
+footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:16px max(20px,calc((100% - 900px) / 2));
+  background:var(--bg2);border-top:1px solid var(--line);font:11px var(--mono);color:var(--text3)}
+footer a{color:var(--accent)}
+
+@media print{
+  header.top,.search,nav.toc,button.copy,.check input,.progress,.count{display:none!important}
+  body{background:#fff;color:#000}
+  .hero,footer,table,th,.card,code,pre.hex,.check{background:#fff!important;color:#000!important;border-color:#999!important}
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #0f1115; --panel: #171a21; --fg: #e6e9ef; --muted: #9aa3b2;
-    --line: #2a2f3a; --accent: #7ab4ff; --code: #1d222c; --warn: #e0b04f;
-    color-scheme: dark;
-  }
-}
-:root[data-theme="dark"] {
-  --bg: #0f1115; --panel: #171a21; --fg: #e6e9ef; --muted: #9aa3b2;
-  --line: #2a2f3a; --accent: #7ab4ff; --code: #1d222c; --warn: #e0b04f;
-  color-scheme: dark;
-}
-* { box-sizing: border-box; }
-body {
-  margin: 0; background: var(--bg); color: var(--fg);
-  font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-}
-a { color: var(--accent); }
-.wrap { max-width: 900px; margin: 0 auto; padding: 24px 16px 72px; }
-h1 { font-size: 1.7rem; margin: 0 0 4px; text-wrap: balance; }
-h2 { font-size: 1.2rem; margin: 40px 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
-h3 { font-size: 1rem; margin: 20px 0 6px; }
-p { margin: 6px 0; max-width: 68ch; }
-.lede { color: var(--muted); margin-bottom: 14px; }
-.meta { color: var(--muted); font-size: 0.82rem; margin: 0 0 14px; }
-.search {
-  width: 100%; padding: 10px 12px; font: inherit; color: var(--fg);
-  background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
-}
-.search:focus, a:focus-visible, button:focus-visible, input:focus-visible {
-  outline: 2px solid var(--accent); outline-offset: 2px;
-}
-nav.toc { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 14px 0 4px; font-size: 0.9rem; }
-nav.toc a { text-decoration: none; }
-nav.toc a:hover { text-decoration: underline; }
-table {
-  width: 100%; border-collapse: collapse; background: var(--panel);
-  border: 1px solid var(--line); border-radius: 6px; font-size: 0.9rem;
-  display: block; overflow-x: auto; margin: 6px 0 12px;
-}
-th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
-th { color: var(--muted); font-weight: 600; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; }
-tr:last-child td { border-bottom: none; }
-td.goal { width: 34%; }
-code, .c {
-  font: 0.85rem ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  background: var(--code); padding: 1px 5px; border-radius: 4px; word-break: break-word;
-}
-.cmd {
-  display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap;
-  margin: 4px 0; font: 0.85rem ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-}
-.cmd code { flex: 1 1 360px; white-space: pre-wrap; }
-button.copy {
-  font: inherit; font-size: 0.72rem; color: var(--muted); background: transparent;
-  border: 1px solid var(--line); border-radius: 4px; padding: 1px 8px; cursor: pointer;
-}
-button.copy:hover { color: var(--accent); border-color: var(--accent); }
-.note { color: var(--muted); font-size: 0.88rem; }
-.caveat { color: var(--warn); font-size: 0.88rem; }
-.card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px; margin: 12px 0; }
-.card h3 { margin-top: 0; }
-.tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.tag { font-size: 0.78rem; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; }
-pre.hex {
-  font: 0.85rem ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  background: var(--code); padding: 10px 12px; border-radius: 6px; overflow-x: auto; margin: 8px 0;
-}
-ul.look { padding-left: 20px; margin: 6px 0; }
-ul.look li { margin: 3px 0; }
-.check { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; }
-.check input { margin-top: 5px; accent-color: var(--accent); }
-.progress { font-size: 0.9rem; color: var(--muted); }
-.hidden { display: none !important; }
-footer { margin-top: 48px; color: var(--muted); font-size: 0.85rem; border-top: 1px solid var(--line); padding-top: 12px; }
-@media print {
-  body { background: #fff; color: #000; }
-  .search, nav.toc, button.copy, .check input, .progress { display: none !important; }
-  table, .card { border-color: #999; }
-}
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+@media (max-width:640px){.hero h1{font-size:20px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
