@@ -20,7 +20,8 @@ The folder is plain static files, so it also deploys unchanged to Cloudflare Pag
 | `data/meta.json` | Versions used for verification and the changelog |
 | `tools/make_sample.py` | Builds a synthetic capture that exercises the index |
 | `tools/verify.py` | Compiles every display filter in tshark and every BPF expression in tcpdump, runs each against the sample capture, and runs precision tests on filters that are easy to get wrong (Xmas masks, ECN SYNs, VLAN offsets, SMB framing) |
-| `assets/` | Stylesheet and the script that renders the data |
+| `assets/site.css`, `assets/site.js` | Page layout and the script that renders the data |
+| `assets/tonk-theme.css`, `assets/tonk-theme.js`, `assets/fonts/` | The shared TONK theme (dark, light, high contrast) and Atkinson Hyperlegible fonts. Verbatim copies of the files in every TONK repo; update them from there, not here |
 
 The site has no build step. `index.html` loads the JSON files at runtime, so serve the folder over HTTP (for example, `python3 -m http.server`) rather than opening the file directly.
 
