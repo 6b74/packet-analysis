@@ -1,12 +1,82 @@
 [
-  {"pattern": "TCP port scan", "indicators": "Many SYN probes from one source across many destination ports; most answered with RST or silence", "start": ["tcp.flags.syn == 1 && tcp.flags.ack == 0", "tcp.flags.reset == 1"]},
-  {"pattern": "Stealth scans", "indicators": "NULL, FIN, or Xmas flag combinations with no prior handshake", "start": ["tcp.flags == 0x000", "tcp.flags.fin == 1 && tcp.flags.push == 1 && tcp.flags.urg == 1"]},
-  {"pattern": "Beaconing", "indicators": "Fixed or narrow-jitter outbound connections to one destination; similar sizes; low byte variance", "start": ["ip.dst == <suspect>, export frame.time_epoch, compute deltas, check coefficient of variation"]},
-  {"pattern": "DNS tunneling", "indicators": "High TXT or unusual QTYPE volume; long, high-entropy labels; many unique subdomains under one parent", "start": ["dns.qry.type == 16", "len(dns.qry.name) > 50"]},
-  {"pattern": "Data exfiltration", "indicators": "Sustained large outbound bytes to one external host, often at odd hours or over a non-standard port", "start": ["Conversations sorted by bytes, outbound only", "frame.len > 1000"]},
-  {"pattern": "ARP spoofing", "indicators": "One IP mapped to several MACs; unsolicited replies; gratuitous ARP for a gateway address", "start": ["arp.duplicate-address-detected", "arp.isgratuitous == 1"]},
-  {"pattern": "Rogue DHCP", "indicators": "OFFER packets from a second server identifier; clients accepting an unexpected gateway", "start": ["dhcp.option.dhcp == 2"]},
-  {"pattern": "Evasion by fragmentation", "indicators": "Overlapping fragments, tiny first fragments, conflicting offsets for the same byte range", "start": ["ip.flags.mf == 1 || ip.frag_offset > 0", "Analyze, Reassembly in the GUI"]},
-  {"pattern": "Evasion by segmentation", "indicators": "Overlapping TCP segments carrying different bytes; signatures split across segments", "start": ["tcp.segment.overlap"]},
-  {"pattern": "Cleartext credentials", "indicators": "FTP PASS, Telnet login, HTTP Basic, SMTP AUTH LOGIN", "start": ["ftp.request.command == \"PASS\"", "http.authbasic"]}
+  {
+    "pattern": "TCP port scan",
+    "indicators": "Many SYN probes from one source across many destination ports; most answered with RST or silence",
+    "filters": [
+      "tcp.flags.syn == 1 && tcp.flags.ack == 0",
+      "tcp.flags.reset == 1"
+    ]
+  },
+  {
+    "pattern": "Stealth scans",
+    "indicators": "NULL, FIN, or Xmas flag combinations with no prior handshake",
+    "filters": [
+      "tcp.flags == 0x000",
+      "tcp.flags.fin == 1 && tcp.flags.push == 1 && tcp.flags.urg == 1"
+    ]
+  },
+  {
+    "pattern": "Beaconing",
+    "indicators": "Fixed or narrow-jitter outbound connections to one destination; similar sizes; low byte variance",
+    "filters": [
+      "ip.dst == 203.0.113.10"
+    ],
+    "action": "Export frame.time_epoch for the pair, compute inter-arrival deltas, and check the coefficient of variation (see Timing analysis for beacons)."
+  },
+  {
+    "pattern": "DNS tunneling",
+    "indicators": "High TXT or unusual QTYPE volume; long, high-entropy labels; many unique subdomains under one parent",
+    "filters": [
+      "dns.qry.type == 16",
+      "len(dns.qry.name) > 50"
+    ]
+  },
+  {
+    "pattern": "Data exfiltration",
+    "indicators": "Sustained large outbound bytes to one external host, often at odd hours or over a non-standard port",
+    "filters": [
+      "frame.len > 1000"
+    ],
+    "action": "Statistics, Conversations, IPv4 tab, sorted by bytes A to B for outbound."
+  },
+  {
+    "pattern": "ARP spoofing",
+    "indicators": "One IP mapped to several MACs; unsolicited replies; gratuitous ARP for a gateway address",
+    "filters": [
+      "arp.duplicate-address-detected",
+      "arp.isgratuitous == 1"
+    ]
+  },
+  {
+    "pattern": "Rogue DHCP",
+    "indicators": "OFFER packets from a second server identifier; clients accepting an unexpected gateway",
+    "filters": [
+      "dhcp.option.dhcp == 2"
+    ]
+  },
+  {
+    "pattern": "Evasion by fragmentation",
+    "indicators": "Overlapping fragments, tiny first fragments, conflicting offsets for the same byte range",
+    "filters": [
+      "ip.flags.mf == 1 || ip.frag_offset > 0"
+    ],
+    "action": "Enable IPv4 reassembly (Preferences, Protocols, IPv4) and compare the reassembled payload with each fragment."
+  },
+  {
+    "pattern": "Evasion by segmentation",
+    "indicators": "Overlapping TCP segments carrying different bytes; signatures split across segments",
+    "filters": [
+      "tcp.segment.overlap.conflict",
+      "tcp.segment.overlap"
+    ],
+    "action": "Conflict is the evasion signal; plain overlap includes benign retransmits."
+  },
+  {
+    "pattern": "Cleartext credentials",
+    "indicators": "FTP PASS, Telnet login, HTTP Basic, SMTP AUTH LOGIN",
+    "filters": [
+      "ftp.request.command == \"PASS\"",
+      "http.authbasic"
+    ]
+  }
 ]

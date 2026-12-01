@@ -106,6 +106,16 @@
         "ICMPv6",
         "type",
         "1 unreachable, 3 time exceeded, 128 echo request, 129 echo reply, 133 RS, 134 RA, 135 NS, 136 NA"
+      ],
+      [
+        "TLS extension",
+        "type",
+        "0 server_name (SNI), 16 ALPN, 43 supported_versions, 51 key_share, 65037 (0xfe0d) encrypted_client_hello"
+      ],
+      [
+        "QUIC",
+        "version",
+        "0x00000001 version 1 (RFC 9000), 0x6b3343cf version 2 (RFC 9369), 0x00000000 version negotiation"
       ]
     ]
   },
@@ -319,7 +329,7 @@
       ],
       [
         "12",
-        "Data offset (high nibble), reserved and NS (low nibble)",
+        "Data offset (high nibble), reserved and AE/NS (low nibble)",
         "(tcp[12] & 0xf0) >> 2 gives the header length in bytes"
       ],
       [
