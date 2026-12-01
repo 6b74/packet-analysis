@@ -110,13 +110,24 @@ def render_zeek(tables):
                      for t in tables if t["title"] == ZEEK_TABLE)
 
 
+TONK_NET = "https://tonk.6b74.dev/net/"
+TONK_PAGES = {"recon", "initial_access", "discovery", "lateral", "credential", "collection", "c2", "exfil", "cloud", "ics"}
+
+
 def render_patterns(patterns):
     rows = []
     for p in patterns:
+        name = e(p["pattern"])
+        if p.get("tonk"):
+            page, tid = p["tonk"]["page"], p["tonk"]["technique"]
+            if page not in TONK_PAGES:
+                raise SystemExit("patterns.json: unknown TONK NET page %r for %s" % (page, p["pattern"]))
+            name += ('<a class="tonk-ref" href="%s%s.html#%s" target="_blank" rel="noopener" '
+                     'title="Hunt %s on TONK NET">%s &#8599;</a>' % (TONK_NET, e(page), e(tid), e(tid), e(tid)))
         cell = "".join(code_line(f) for f in p["filters"])
         if p.get("action"):
             cell += '<span class="note">' + e(p["action"]) + "</span>"
-        rows.append([e(p["pattern"]), e(p["indicators"]), cell])
+        rows.append([name, e(p["indicators"]), cell])
     return table(["Pattern", "Indicators", "Start here"], rows)
 
 

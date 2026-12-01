@@ -8,6 +8,10 @@
   "changelog": [
     {
       "date": "2026-12-01",
+      "change": "Repositioned as an operational packet analysis reference: exam labels replaced, evidence handling leads Concepts, checklist renamed Core analysis proficiencies, patterns link to matching TONK NET techniques"
+    },
+    {
+      "date": "2026-12-01",
       "change": "ICMP type 3 codes and filters, tshark -f versus -Y note, tcpdump -G privilege-drop pitfall, TONK wordmark links to tonk.6b74.dev"
     },
     {
