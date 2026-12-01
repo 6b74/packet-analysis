@@ -213,6 +213,32 @@ pkts += ov_open(51901) + [ov(51901, 1000, b"GET /ind"), ov(51901, 1004, b"/evil 
 # UDP on 443 that is not QUIC
 pkts.append(Ether(src=MAC_C, dst=MAC_S) / IP(src=CLIENT, dst=SERVER) / UDP(sport=52000, dport=443) / Raw(b"\x00" * 24))
 
+# --- Wire-level anomalies ---
+# Full Christmas tree (all six classic flags, 0x03f) and the same with ECE+CWR (0x0ff)
+pkts.append(Ether() / IP(src=SCANNER, dst=CLIENT) / TCP(sport=41100, dport=80, flags="FSRPAU", seq=1, ack=1))
+pkts.append(Ether() / IP(src=SCANNER, dst=CLIENT) / TCP(sport=41101, dport=80, flags="FSRPAUEC", seq=1, ack=1))
+# Land: source equals destination, same port
+pkts.append(Ether() / IP(src=CLIENT, dst=CLIENT) / TCP(sport=139, dport=139, flags="S"))
+# Benign loopback, which a bare ip.src == ip.dst also matches
+pkts.append(Ether() / IP(src="127.0.0.1", dst="127.0.0.1") / TCP(sport=40500, dport=8080, flags="S"))
+# Fragmented ICMP echo (oversized payload split across fragments)
+pkts += [Ether() / f for f in fragment(IP(src=SCANNER, dst=CLIENT) / ICMP(type=8) / Raw(b"P" * 2000), fragsize=1000)]
+# Unsolicited, oversized ANY answer to a victim that never asked (reflection)
+big = DNS(id=0x7777, qr=1, aa=1, rd=1, ra=1, qd=DNSQR(qname="amp.example.test.", qtype=255),
+          an=[DNSRR(rrname="amp.example.test.", type="TXT", rdata="A" * 200) for _ in range(4)])
+pkts.append(Ether() / IP(src="198.51.100.53", dst=CLIENT) / UDP(sport=53, dport=33333) / big)
+# Large but solicited EDNS0-style answer: query then matching response (benign)
+pkts.append(Ether() / IP(src=CLIENT, dst=SERVER) / UDP(sport=53500, dport=53) / DNS(id=0x5151, rd=1, qd=DNSQR(qname="signed.example.test.", qtype="DNSKEY")))
+pkts.append(Ether() / IP(src=SERVER, dst=CLIENT) / UDP(sport=53, dport=53500) / DNS(id=0x5151, qr=1, rd=1, ra=1, qd=DNSQR(qname="signed.example.test.", qtype="DNSKEY"),
+          an=[DNSRR(rrname="signed.example.test.", type="TXT", rdata="K" * 200) for _ in range(4)]))
+# SMB2 SESSION_SETUP response with STATUS_LOGON_FAILURE (0xc000006d)
+smb2_hdr = (b"\xfeSMB" + (64).to_bytes(2, "little") + (1).to_bytes(2, "little") + (0xc000006d).to_bytes(4, "little")
+            + (1).to_bytes(2, "little") + (1).to_bytes(2, "little") + (1).to_bytes(4, "little") + bytes(4)
+            + (2).to_bytes(8, "little") + bytes(4) + bytes(4) + (0x1000).to_bytes(8, "little") + bytes(16))
+smb2_body = (9).to_bytes(2, "little") + bytes(2) + (0).to_bytes(2, "little") + (0).to_bytes(2, "little") + b"\x00"
+smb2 = smb2_hdr + smb2_body
+pkts.append(Ether(src=MAC_S, dst=MAC_C) / IP(src="10.1.1.20", dst=CLIENT) / TCP(sport=445, dport=51952, flags="PA", seq=1, ack=1) / Raw(len(smb2).to_bytes(4, "big") + smb2))
+
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
 wrpcap(OUT, pkts)
 print(f"wrote {len(pkts)} packets to {OUT}")

@@ -57,11 +57,35 @@
   },
   {
     "group": "TCP",
-    "goal": "Xmas scan (FIN, PSH, URG)",
+    "goal": "FIN, PSH, and URG all set",
     "filters": [
       "tcp.flags.fin == 1 && tcp.flags.push == 1 && tcp.flags.urg == 1"
     ],
-    "note": "Stealth probe pattern. Same RFC 793 response logic as NULL."
+    "note": "Matches the Nmap Xmas probe and also every full Christmas tree packet, since those set the same three flags plus more. Use the exact 0x029 filter below to isolate the scan."
+  },
+  {
+    "group": "TCP",
+    "goal": "Nmap Xmas scan only",
+    "filters": [
+      "tcp.flags == 0x029"
+    ],
+    "note": "Exactly FIN, PSH, URG. RFC 793 stacks (Linux, BSD) answer closed ports with RST and stay silent on open or filtered ones; Windows answers RST either way, so the scan says nothing about Windows hosts. Stateful firewalls usually drop it, so seeing it at all points to a noisy scanner or a misconfigured probe."
+  },
+  {
+    "group": "TCP",
+    "goal": "Full Christmas tree packet",
+    "filters": [
+      "tcp.flags & 0x03f == 0x03f"
+    ],
+    "note": "All six classic flags at once (0x03f, or 0x0ff with ECE and CWR). No stack generates this. It comes from packet crafters such as scapy or hping3, firewall and IDS state-table testing, or old stack-crash attempts. The mask form catches both variants; tcp.flags == 0x03f misses the ECN one."
+  },
+  {
+    "group": "TCP",
+    "goal": "SYN and FIN together",
+    "filters": [
+      "tcp.flags.syn == 1 && tcp.flags.fin == 1"
+    ],
+    "note": "A contradictory pair used for crafted packets and OS fingerprinting probes. Full Christmas tree packets match too."
   },
   {
     "group": "TCP",
@@ -144,6 +168,14 @@
     "note": "IP options are rare in normal traffic. Record-route and source-route options are high-signal."
   },
   {
+    "group": "IP",
+    "goal": "Land or self-addressed packet",
+    "filters": [
+      "ip.src#1 == ip.dst#1 && !(ip.src#1 == 127.0.0.0/8)"
+    ],
+    "note": "Source equals destination: the classic Land DoS (add tcp.srcport == tcp.dstport for the strict form) or a routing or NAT loop. The #1 matters: ICMP errors quote the original IP header, and a bare ip.src == ip.dst compares across both headers, so every ICMP error matches. Loopback is excluded because it is self-addressed by design."
+  },
+  {
     "group": "UDP and DNS",
     "goal": "DNS queries for a name",
     "filters": [
@@ -182,6 +214,22 @@
       "dns.flags.response == 1 && dns.count.answers > 0"
     ],
     "note": "Use with dns.resp.name to build a resolution map for a host."
+  },
+  {
+    "group": "UDP and DNS",
+    "goal": "ANY queries",
+    "filters": [
+      "dns.qry.type == 255"
+    ],
+    "note": "Rare in normal clients and the classic amplification request."
+  },
+  {
+    "group": "UDP and DNS",
+    "goal": "Unsolicited oversized responses (reflection)",
+    "filters": [
+      "dns.flags.response == 1 && !dns.response_to && udp.length > 512"
+    ],
+    "note": "Large answers with no matching query: the victim side of DNS amplification. Size alone also flags legitimate EDNS0 and DNSSEC answers; no-matching-query alone also flags responses whose query was sent before the capture started. Together they are high signal."
   },
   {
     "group": "HTTP",
@@ -329,6 +377,14 @@
     "note": "Carries the next-hop MTU. Blocking these breaks path MTU discovery and produces stalled large transfers."
   },
   {
+    "group": "ICMP",
+    "goal": "Fragmented ICMP",
+    "filters": [
+      "ip.proto == 1 && (ip.flags.mf == 1 || ip.frag_offset > 0)"
+    ],
+    "note": "Fragmented echo is almost always an oversized payload test (Ping of Death style), evasion, or tunneling. Filter on ip.proto rather than icmp: with reassembly on, only the frame that completes the datagram decodes as ICMP, so icmp && (...) shows one frame per datagram and hides the rest."
+  },
+  {
     "group": "ARP",
     "goal": "ARP replies",
     "filters": [
@@ -392,6 +448,22 @@
       "ftp.request.command == \"PASS\""
     ],
     "note": "FTP sends credentials without encryption."
+  },
+  {
+    "group": "Identity and file sharing",
+    "goal": "SMBv1 negotiation",
+    "filters": [
+      "smb.cmd == 0x72"
+    ],
+    "note": "SMB_COM_NEGOTIATE. On a network that has retired SMBv1, any of this points to legacy tooling or EternalBlue-era scanning."
+  },
+  {
+    "group": "Identity and file sharing",
+    "goal": "SMB2 logon failures",
+    "filters": [
+      "smb2.nt_status == 0xc000006d"
+    ],
+    "note": "STATUS_LOGON_FAILURE. A burst from one source across many accounts is password spraying; many failures on one account is guessing or credential stuffing."
   },
   {
     "group": "TCP",
