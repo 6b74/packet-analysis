@@ -101,7 +101,7 @@
     "filters": [
       "tcp.segment.overlap"
     ],
-    "note": "Flags a segment that re-sends bytes already received while also carrying new data, whether the repeated bytes match or not. A retransmit that falls entirely inside received data is tagged as a retransmission instead. Use the conflict filter below for the evasion signal."
+    "note": "Version-dependent. Tested here: tshark 4.2.2 flags a segment that re-sends received bytes while carrying new data even when the repeated bytes match; 4.6.4 did not flag that benign case, so on current releases this can return the same packets as the conflict filter. A retransmit wholly inside received data is tagged a retransmission on both. Use the conflict filter below for the evasion signal."
   },
   {
     "group": "TCP",
