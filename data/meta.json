@@ -8,6 +8,10 @@
   "changelog": [
     {
       "date": "2026-12-01",
+      "change": "ICMP type 3 codes and filters, tshark -f versus -Y note, tcpdump -G privilege-drop pitfall, TONK wordmark links to tonk.6b74.dev"
+    },
+    {
+      "date": "2026-12-01",
       "change": "protochain kernel note, overlap conflict filter, QUIC and ECH entries, editcap and mergecap, AE/NS naming, pattern filters split from actions, HTML baked from data at build time"
     },
     {
