@@ -45,11 +45,21 @@ def runnable(f):
     return "<" not in f  # placeholders such as <suspect> are prose, not filters
 
 
-def table(columns, rows):
+# Column proportions per table family, so every table of a family shares one grid.
+GRIDS = {
+    "ref": (22, 42, 36),      # Goal / Filter or Command / Note
+    "anchor": (22, 30, 48),   # anchors and the Zeek and Suricata table
+    "pattern": (20, 34, 46),  # Pattern / Indicators / Start here
+}
+
+
+def table(columns, rows, grid):
+    cols = "".join('<col style="width:%d%%">' % w for w in GRIDS[grid])
     head = "".join("<th>" + e(c) + "</th>" for c in columns)
     body = "\n".join('<tr class="entry">' + "".join("<td>" + cell + "</td>" for cell in r) + "</tr>"
                      for r in rows)
-    return "<table><thead><tr>" + head + "</tr></thead><tbody>\n" + body + "\n</tbody></table>"
+    return ('<table class="grid-' + grid + '"><colgroup>' + cols + "</colgroup><thead><tr>" + head +
+            "</tr></thead><tbody>\n" + body + "\n</tbody></table>")
 
 
 def grouped(items):
@@ -68,7 +78,7 @@ def render_filters(items):
     for name, entries in grouped(items):
         rows = [[e(it["goal"]), "".join(code_line(f) for f in it["filters"]), e(it.get("note", ""))]
                 for it in entries]
-        out.append("<h3>" + e(name) + "</h3>\n" + table(["Goal", "Filter", "Note"], rows))
+        out.append("<h3>" + e(name) + "</h3>\n" + table(["Goal", "Filter", "Note"], rows, "ref"))
     return "\n".join(out)
 
 
@@ -76,37 +86,43 @@ def render_commands(items):
     out = []
     for name, entries in grouped(items):
         rows = [[e(it["goal"]), code_line(it["command"]), e(it.get("note", ""))] for it in entries]
-        out.append("<h3>" + e(name) + "</h3>\n" + table(["Goal", "Command", "Note"], rows))
+        out.append("<h3>" + e(name) + "</h3>\n" + table(["Goal", "Command", "Note"], rows, "ref"))
     return "\n".join(out)
 
 
 def render_concepts(concepts):
+    """First concept is shown open; the rest are native <details> so every title
+    stays scannable. Search in site.js opens a collapsed one when it matches."""
     out = []
-    for c in concepts:
-        parts = ['<article class="card entry" id="' + e(c["id"]) + '">', "<h3>" + e(c["title"]) + "</h3>"]
+    for n, c in enumerate(concepts):
+        inner = []
         if c.get("hex"):
-            parts.append('<pre class="hex" aria-label="Hex dump">' + e(c["hex"]) + "</pre>")
-        parts += ["<p>" + e(p) + "</p>" for p in c["body"]]
+            inner.append('<pre class="hex" aria-label="Hex dump">' + e(c["hex"]) + "</pre>")
+        inner += ["<p>" + e(p) + "</p>" for p in c["body"]]
         if c.get("look_for"):
-            parts.append('<p class="note">Look for:</p><ul class="look">' +
+            inner.append('<p class="note">Look for:</p><ul class="look">' +
                          "".join("<li>" + e(x) + "</li>" for x in c["look_for"]) + "</ul>")
         for key, label in (("filters", "Display filters"), ("bpf", "BPF")):
             items = [f for f in c.get(key, []) if runnable(f)]
             if items:
-                parts.append('<p class="note">' + label + ":</p>" + "".join(code_line(f) for f in items))
-        parts.append("</article>")
-        out.append("\n".join(parts))
+                inner.append('<p class="note">' + label + ":</p>" + "".join(code_line(f) for f in items))
+        if n == 0:
+            out.append('<article class="card entry" id="' + e(c["id"]) + '">\n<h3>' + e(c["title"]) + "</h3>\n" +
+                       "\n".join(inner) + "\n</article>")
+        else:
+            out.append('<details class="card entry" id="' + e(c["id"]) + '">\n<summary><h3>' + e(c["title"]) +
+                       "</h3></summary>\n" + "\n".join(inner) + "\n</details>")
     return "\n".join(out)
 
 
 def render_headers(tables):
     return "\n".join("<h3>" + e(t["title"]) + "</h3>\n" +
-                     table(t["columns"], [[e(c) for c in r] for r in t["rows"]])
+                     table(t["columns"], [[e(c) for c in r] for r in t["rows"]], "anchor")
                      for t in tables if t["title"] != ZEEK_TABLE)
 
 
 def render_zeek(tables):
-    return "\n".join(table(t["columns"], [[e(c) for c in r] for r in t["rows"]])
+    return "\n".join(table(t["columns"], [[e(c) for c in r] for r in t["rows"]], "anchor")
                      for t in tables if t["title"] == ZEEK_TABLE)
 
 
@@ -128,7 +144,7 @@ def render_patterns(patterns):
         if p.get("action"):
             cell += '<span class="note">' + e(p["action"]) + "</span>"
         rows.append([name, e(p["indicators"]), cell])
-    return table(["Pattern", "Indicators", "Start here"], rows)
+    return table(["Pattern", "Indicators", "Start here"], rows, "pattern")
 
 
 def render_checklist(items):
