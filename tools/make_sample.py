@@ -161,6 +161,32 @@ pkts += [
     Ether(src=MAC_C, dst=MAC_S) / Dot1Q(vlan=100) / IP(src=CLIENT, dst=SERVER) / TCP(sport=51513, dport=80, flags="S"),
 ]
 
+# --- Data segments, DNS over TCP, IPv6 ---
+from scapy.layers.inet6 import IPv6, IPv6ExtHdrHopByHop, ICMPv6EchoRequest, ICMPv6ND_RA, ICMPv6ND_NS, ICMPv6ND_NA
+
+# Bulk transfer segment: ACK only, full payload, no PSH
+pkts.append(Ether(src=MAC_S, dst=MAC_C) / IP(src=SERVER, dst=CLIENT) / TCP(sport=8090, dport=51600, flags="A", seq=1, ack=1) / Raw(b"D" * 1400))
+# Pure ACK padded to the Ethernet minimum, which must not count as payload
+pkts.append(Ether(src=MAC_C, dst=MAC_S) / IP(src=CLIENT, dst=SERVER) / TCP(sport=51600, dport=8090, flags="A", seq=1, ack=1401) / Raw(b"\x00" * 6))
+pkts[-1][IP].len = 40
+
+# DNS over TCP: 2-byte length prefix, then the DNS message (AXFR query, then response)
+q = bytes(DNS(id=0x4242, rd=0, qd=DNSQR(qname="example.test.", qtype=252)))
+r = bytes(DNS(id=0x4242, qr=1, aa=1, qd=DNSQR(qname="example.test.", qtype=252), an=DNSRR(rrname="example.test.", type="A", rdata="192.0.2.1")))
+pkts.append(Ether(src=MAC_C, dst=MAC_S) / IP(src=CLIENT, dst=SERVER) / TCP(sport=51700, dport=53, flags="PA", seq=1, ack=1) / Raw(len(q).to_bytes(2, "big") + q))
+pkts.append(Ether(src=MAC_S, dst=MAC_C) / IP(src=SERVER, dst=CLIENT) / TCP(sport=53, dport=51700, flags="PA", seq=1, ack=1 + 2 + len(q)) / Raw(len(r).to_bytes(2, "big") + r))
+
+# IPv6: direct SYN, SYN behind a hop-by-hop header, echo, RA, NS, NA, low hop limit
+V6C, V6S = "2001:db8::5", "2001:db8::10"
+pkts += [
+    Ether(src=MAC_C, dst=MAC_S) / IPv6(src=V6C, dst=V6S, hlim=64) / TCP(sport=51800, dport=443, flags="S"),
+    Ether(src=MAC_C, dst=MAC_S) / IPv6(src=V6C, dst=V6S) / IPv6ExtHdrHopByHop() / TCP(sport=51801, dport=443, flags="S"),
+    Ether(src=MAC_C, dst=MAC_S) / IPv6(src=V6C, dst=V6S, hlim=3) / ICMPv6EchoRequest(),
+    Ether(src="de:ad:be:ef:00:06", dst="33:33:00:00:00:01") / IPv6(src="fe80::bad", dst="ff02::1", hlim=255) / ICMPv6ND_RA(),
+    Ether(src=MAC_C, dst="33:33:ff:00:00:01") / IPv6(src="fe80::5", dst="ff02::1:ff00:1", hlim=255) / ICMPv6ND_NS(tgt="fe80::1"),
+    Ether(src="de:ad:be:ef:00:07", dst=MAC_C) / IPv6(src="fe80::1", dst="fe80::5", hlim=255) / ICMPv6ND_NA(tgt="fe80::1", R=1, S=1, O=1),
+]
+
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
 wrpcap(OUT, pkts)
 print(f"wrote {len(pkts)} packets to {OUT}")
