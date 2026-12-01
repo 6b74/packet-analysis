@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>[TONK] Packet Analysis</title>
-<meta name="description" content="Wireshark display filters, BPF capture filters, tshark workflows, protocol anchors and analysis notes for packet-level investigation and GCIA study.">
+<meta name="description" content="Wireshark display filters, BPF capture filters, tshark workflows, protocol anchors and analysis notes for packet-level investigation and threat hunting.">
 <link rel="icon" type="image/png" sizes="32x32" href="assets/img/goose-32.png"><link rel="icon" type="image/png" sizes="96x96" href="assets/img/goose-96.png"><link rel="apple-touch-icon" href="assets/img/goose-180.png">
-<link rel="stylesheet" href="assets/site.css?v=118472d612">
+<link rel="stylesheet" href="assets/site.css?v=b850ed9f4e">
 <link rel="stylesheet" href="assets/tonk-theme.css?v=21a4270f55"><script src="assets/tonk-theme.js?v=b5da08e07d"></script><!-- tonk-theme -->
 </head>
 <body>
@@ -20,7 +20,7 @@
 
 <div class="hero">
   <h1>Packet Analysis</h1>
-  <p class="sub">Wireshark display filters, BPF capture filters, tshark and tcpdump workflows, protocol anchors, and analysis notes for packet-level investigation and GCIA study.</p>
+  <p class="sub">Wireshark display filters, BPF capture filters, tshark and tcpdump workflows, protocol anchors, and analysis notes for packet-level investigation and threat hunting.</p>
   <p class="meta" id="meta"><!-- build:meta -->Verified against tshark 4.2.2 and tcpdump 4.99.4. Last verified 2026-12-01.<!-- /build:meta --></p>
   <input id="q" class="search" type="search" placeholder="Filter everything (for example: retransmission, dns, tls, offset)" aria-label="Filter index">
   <p class="count" id="count" aria-live="polite"></p>
@@ -33,12 +33,18 @@
     <a href="#zeek">Zeek and Suricata</a>
     <a href="#patterns">Patterns</a>
     <a href="#workflow">Workflow</a>
-    <a href="#checklist">Checklist</a>
+    <a href="#checklist">Proficiencies</a>
   </nav>
 </div>
 
 <main class="wrap">
   <section id="concepts"><h2>Concepts</h2><div id="concepts-body"><!-- build:concepts -->
+<article class="card entry" id="evidence-handling">
+<h3>Evidence handling and capture integrity</h3>
+<p>Hash every capture on receipt with SHA-256 and record the hash in your notes before analysis. Work on a copy. Record the capture interface, the sensor location relative to the traffic, the snap length, and any drops reported by the capture tool, since truncated payloads and missing packets change which conclusions are defensible.</p>
+<p>Report times in UTC and state the timezone used for any local display. Note whether timestamps came from the capture host or from an external source, and whether the sensor was synchronized.</p>
+<p class="note">Look for:</p><ul class="look"><li>Snap length smaller than the protocol headers you need</li><li>Dropped packet counts reported by the capture tool</li><li>Timestamps that jump backward inside a single capture</li></ul>
+</article>
 <article class="card entry" id="hex-decode">
 <h3>Decoding IPv4 and TCP from raw hex</h3>
 <pre class="hex" aria-label="Hex dump">0000  45 00 00 30 1c 46 40 00 40 06 d7 71 0a 01 01 05
@@ -110,12 +116,6 @@
 <p>Ignore the first and last few intervals if the capture cuts off mid-session. Confirm the clock source of the sensor, because a skewed clock produces apparent regularity or irregularity that is an artifact.</p>
 <p class="note">Look for:</p><ul class="look"><li>Coefficient of variation below about 0.1 across 30 or more intervals</li><li>Consistent payload size even when intervals vary</li><li>Connections clustered around a fixed minute mark</li></ul>
 <p class="note">Display filters:</p><div class="cmd"><code>frame.time_delta_displayed</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div>
-</article>
-<article class="card entry" id="evidence-handling">
-<h3>Evidence handling and capture integrity</h3>
-<p>Hash every capture on receipt with SHA-256 and record the hash in your notes before analysis. Work on a copy. Record the capture interface, the sensor location relative to the traffic, the snap length, and any drops reported by the capture tool, since truncated payloads and missing packets change which conclusions are defensible.</p>
-<p>Report times in UTC and state the timezone used for any local display. Note whether timestamps came from the capture host or from an external source, and whether the sensor was synchronized.</p>
-<p class="note">Look for:</p><ul class="look"><li>Snap length smaller than the protocol headers you need</li><li>Dropped packet counts reported by the capture tool</li><li>Timestamps that jump backward inside a single capture</li></ul>
 </article>
 <article class="card entry" id="bpf-pitfalls">
 <h3>BPF pitfalls: ECN bits, VLAN tags, and offset math</h3>
@@ -482,7 +482,7 @@
 <tr class="entry"><td>ICMP 2-3</td><td>Checksum</td><td></td></tr>
 <tr class="entry"><td>ICMP 4-7</td><td>Rest of header</td><td>Echo: identifier at 4-5, sequence at 6-7</td></tr>
 </tbody></table>
-<h3>Default OS values (study item: passive fingerprinting)</h3>
+<h3>Default OS values (passive fingerprinting)</h3>
 <table><thead><tr><th>Stack</th><th>Initial TTL</th><th>Typical SYN window and notes</th></tr></thead><tbody>
 <tr class="entry"><td>Linux (modern kernels)</td><td>64</td><td>64240 with window scaling and the full option set; older kernels used 29200 or 5840</td></tr>
 <tr class="entry"><td>Windows 10, 11, Server 2016+</td><td>128</td><td>64240 with window scaling; Windows 7 era stacks used 8192</td></tr>
@@ -508,13 +508,13 @@
 <!-- /build:zeek --></div></section>
   <section id="patterns"><h2>Attack and anomaly patterns</h2><div id="patterns-body"><!-- build:patterns -->
 <table><thead><tr><th>Pattern</th><th>Indicators</th><th>Start here</th></tr></thead><tbody>
-<tr class="entry"><td>TCP port scan</td><td>Many SYN probes from one source across many destination ports; most answered with RST or silence</td><td><div class="cmd"><code>tcp.flags.syn == 1 &amp;&amp; tcp.flags.ack == 0</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><div class="cmd"><code>tcp.flags.reset == 1</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td></tr>
-<tr class="entry"><td>Stealth scans</td><td>NULL, FIN, or Xmas flag combinations with no prior handshake</td><td><div class="cmd"><code>tcp.flags == 0x000</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><div class="cmd"><code>tcp.flags.fin == 1 &amp;&amp; tcp.flags.push == 1 &amp;&amp; tcp.flags.urg == 1</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td></tr>
-<tr class="entry"><td>Beaconing</td><td>Fixed or narrow-jitter outbound connections to one destination; similar sizes; low byte variance</td><td><div class="cmd"><code>ip.dst == 203.0.113.10</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><span class="note">Export frame.time_epoch for the pair, compute inter-arrival deltas, and check the coefficient of variation (see Timing analysis for beacons).</span></td></tr>
-<tr class="entry"><td>DNS tunneling</td><td>High TXT or unusual QTYPE volume; long, high-entropy labels; many unique subdomains under one parent</td><td><div class="cmd"><code>dns.qry.type == 16</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><div class="cmd"><code>len(dns.qry.name) &gt; 50</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td></tr>
-<tr class="entry"><td>Data exfiltration</td><td>Sustained large outbound bytes to one external host, often at odd hours or over a non-standard port</td><td><div class="cmd"><code>frame.len &gt; 1000</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><span class="note">Statistics, Conversations, IPv4 tab, sorted by bytes A to B for outbound.</span></td></tr>
-<tr class="entry"><td>ARP spoofing</td><td>One IP mapped to several MACs; unsolicited replies; gratuitous ARP for a gateway address</td><td><div class="cmd"><code>arp.duplicate-address-detected</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><div class="cmd"><code>arp.isgratuitous == 1</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td></tr>
-<tr class="entry"><td>Rogue DHCP</td><td>OFFER packets from a second server identifier; clients accepting an unexpected gateway</td><td><div class="cmd"><code>dhcp.option.dhcp == 2</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td></tr>
+<tr class="entry"><td>TCP port scan<a class="tonk-ref" href="https://tonk.6b74.dev/net/discovery.html#T1046" target="_blank" rel="noopener" title="Hunt T1046 on TONK NET">T1046 &#8599;</a></td><td>Many SYN probes from one source across many destination ports; most answered with RST or silence</td><td><div class="cmd"><code>tcp.flags.syn == 1 &amp;&amp; tcp.flags.ack == 0</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><div class="cmd"><code>tcp.flags.reset == 1</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td></tr>
+<tr class="entry"><td>Stealth scans<a class="tonk-ref" href="https://tonk.6b74.dev/net/discovery.html#T1046" target="_blank" rel="noopener" title="Hunt T1046 on TONK NET">T1046 &#8599;</a></td><td>NULL, FIN, or Xmas flag combinations with no prior handshake</td><td><div class="cmd"><code>tcp.flags == 0x000</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><div class="cmd"><code>tcp.flags.fin == 1 &amp;&amp; tcp.flags.push == 1 &amp;&amp; tcp.flags.urg == 1</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td></tr>
+<tr class="entry"><td>Beaconing<a class="tonk-ref" href="https://tonk.6b74.dev/net/c2.html#T1071" target="_blank" rel="noopener" title="Hunt T1071 on TONK NET">T1071 &#8599;</a></td><td>Fixed or narrow-jitter outbound connections to one destination; similar sizes; low byte variance</td><td><div class="cmd"><code>ip.dst == 203.0.113.10</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><span class="note">Export frame.time_epoch for the pair, compute inter-arrival deltas, and check the coefficient of variation (see Timing analysis for beacons).</span></td></tr>
+<tr class="entry"><td>DNS tunneling<a class="tonk-ref" href="https://tonk.6b74.dev/net/c2.html#T1071.004" target="_blank" rel="noopener" title="Hunt T1071.004 on TONK NET">T1071.004 &#8599;</a></td><td>High TXT or unusual QTYPE volume; long, high-entropy labels; many unique subdomains under one parent</td><td><div class="cmd"><code>dns.qry.type == 16</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><div class="cmd"><code>len(dns.qry.name) &gt; 50</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td></tr>
+<tr class="entry"><td>Data exfiltration<a class="tonk-ref" href="https://tonk.6b74.dev/net/exfil.html#T1041" target="_blank" rel="noopener" title="Hunt T1041 on TONK NET">T1041 &#8599;</a></td><td>Sustained large outbound bytes to one external host, often at odd hours or over a non-standard port</td><td><div class="cmd"><code>frame.len &gt; 1000</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><span class="note">Statistics, Conversations, IPv4 tab, sorted by bytes A to B for outbound.</span></td></tr>
+<tr class="entry"><td>ARP spoofing<a class="tonk-ref" href="https://tonk.6b74.dev/net/credential.html#T1557.002" target="_blank" rel="noopener" title="Hunt T1557.002 on TONK NET">T1557.002 &#8599;</a></td><td>One IP mapped to several MACs; unsolicited replies; gratuitous ARP for a gateway address</td><td><div class="cmd"><code>arp.duplicate-address-detected</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><div class="cmd"><code>arp.isgratuitous == 1</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td></tr>
+<tr class="entry"><td>Rogue DHCP<a class="tonk-ref" href="https://tonk.6b74.dev/net/credential.html#T1557.003" target="_blank" rel="noopener" title="Hunt T1557.003 on TONK NET">T1557.003 &#8599;</a></td><td>OFFER packets from a second server identifier; clients accepting an unexpected gateway</td><td><div class="cmd"><code>dhcp.option.dhcp == 2</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td></tr>
 <tr class="entry"><td>Evasion by fragmentation</td><td>Overlapping fragments, tiny first fragments, conflicting offsets for the same byte range</td><td><div class="cmd"><code>ip.flags.mf == 1 || ip.frag_offset &gt; 0</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><span class="note">Enable IPv4 reassembly (Preferences, Protocols, IPv4) and compare the reassembled payload with each fragment.</span></td></tr>
 <tr class="entry"><td>Evasion by segmentation</td><td>Overlapping TCP segments carrying different bytes; signatures split across segments</td><td><div class="cmd"><code>tcp.segment.overlap.conflict</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><div class="cmd"><code>tcp.segment.overlap</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><span class="note">Conflict is the evasion signal. Plain overlap may also flag benign partial retransmits on older Wireshark (4.2 does, 4.6 did not in testing).</span></td></tr>
 <tr class="entry"><td>Cleartext credentials</td><td>FTP PASS, Telnet login, HTTP Basic, SMTP AUTH LOGIN</td><td><div class="cmd"><code>ftp.request.command == &quot;PASS&quot;</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><div class="cmd"><code>http.authbasic</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td></tr>
@@ -535,7 +535,7 @@
     </ol>
   </section>
 
-  <section id="checklist"><h2>GCIA study checklist</h2><p class="note">Progress is saved in this browser only.</p><p class="progress" id="progress"></p><div id="checklist-body"><!-- build:checklist -->
+  <section id="checklist"><h2>Core analysis proficiencies</h2><p class="note">Progress is saved in this browser only.</p><p class="progress" id="progress"></p><div id="checklist-body"><!-- build:checklist -->
 <div class="check entry"><input type="checkbox" id="chk-headers"><label for="chk-headers">Decode IPv4, TCP, and UDP headers from raw hex without Wireshark</label></div>
 <div class="check entry"><input type="checkbox" id="chk-handshake"><label for="chk-handshake">Reproduce the three-way handshake and both teardown styles in a lab capture</label></div>
 <div class="check entry"><input type="checkbox" id="chk-bpf-offsets"><label for="chk-bpf-offsets">Write a BPF payload-offset filter and explain every term</label></div>
@@ -550,7 +550,7 @@
 <div class="check entry"><input type="checkbox" id="chk-ring"><label for="chk-ring">Run a ring-buffer tshark capture and a full triage pass in under 15 minutes</label></div>
 <!-- /build:checklist --></div></section>
 
-  <p class="note" style="margin-top:40px">Reference only. Every display filter and BPF expression here is compiled and run against a sample capture by <code>tools/verify.py</code> on each push and weekly. Confirm against your own build before relying on it in an exam or an investigation. Add entries by editing <code>data/</code> and running <code>tools/build.py</code>.</p>
+  <p class="note" style="margin-top:40px">Reference only. Every display filter and BPF expression here is compiled and run against a sample capture by <code>tools/verify.py</code> on each push and weekly. Confirm against your own build before relying on it in live triage or an investigation. Add entries by editing <code>data/</code> and running <code>tools/build.py</code>.</p>
 </main>
 
 <footer>

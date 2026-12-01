@@ -1,6 +1,8 @@
-# Packet Analysis Index
+# TONK: Packet Analysis
 
-A living reference for packet-level analysis: Wireshark display filters, BPF capture filters, tshark workflows, protocol anchors, attack patterns, and concept notes. Built for GCIA study and for day-to-day investigation work.
+A verified field reference for packet triage, BPF capture engineering, and protocol forensics with tshark, tcpdump, Zeek, and Suricata. Every display filter and BPF expression is compiled and run against a test capture in CI on current Wireshark and tcpdump releases.
+
+The packet-level companion to [TONK](https://tonk.6b74.dev/): attack patterns link to the matching technique on TONK NET.
 
 Live site (GitHub Pages): https://6b74.github.io/packet-analysis/
 
@@ -14,14 +16,14 @@ The folder is plain static files, so it also deploys unchanged to Cloudflare Pag
 | `data/bpf.json` | Capture filters and payload-offset expressions |
 | `data/tshark.json` | Command reference for triage, extraction, capture, and decryption |
 | `data/headers.json` | TCP flags, protocol values, header sizes, Zeek and Suricata anchors |
-| `data/patterns.json` | Attack and anomaly patterns with starting filters |
-| `data/concepts.json` | In-depth notes: handshake, teardown, fingerprinting, fragmentation, DNS, TLS, HTTP, beaconing, evidence handling |
-| `data/checklist.json` | GCIA study checklist |
+| `data/patterns.json` | Attack and anomaly patterns with starting filters, GUI steps, and an optional `tonk` link to the matching TONK NET technique |
+| `data/concepts.json` | Field notes, evidence handling first: hex decoding, handshake, teardown, fingerprinting, fragmentation, DNS, TLS and QUIC, HTTP, beaconing, BPF pitfalls, IPv6 |
+| `data/checklist.json` | Core analysis proficiencies, a self-assessment rubric |
 | `data/meta.json` | Versions used for verification and the changelog |
 | `tools/build.py` | Bakes `data/*.json` into `index.html` and versions asset links by content hash. `--check` fails if the page is stale |
 | `tools/make_sample.py` | Builds a synthetic capture that exercises the index |
 | `tools/verify.py` | Compiles every display filter in tshark and every BPF expression in tcpdump, runs each against the sample capture, and runs precision tests on filters that are easy to get wrong (Xmas masks, ECN SYNs, VLAN offsets, SMB framing) |
-| `assets/site.css`, `assets/site.js` | Page layout and the script that renders the data |
+| `assets/site.css`, `assets/site.js` | Page layout, plus copy buttons, search, and proficiency state on the baked markup |
 | `assets/tonk-theme.css`, `assets/tonk-theme.js`, `assets/fonts/` | The shared TONK theme (dark, light, high contrast) and Atkinson Hyperlegible fonts. Verbatim copies of the files in every TONK repo; update them from there, not here |
 
 `data/` is the source of truth. `tools/build.py` writes every section into `index.html` as static markup, so the page opens directly from disk (`file://`), reads fully with JavaScript off, and browser find works immediately. `assets/site.js` only adds copy buttons, search, and checklist state.
@@ -55,8 +57,8 @@ Asset links in `index.html` carry `?v=` set from each file's content hash by `bu
 
 - Filters and commands are checked for syntax and field names against the versions in `data/meta.json`. Behavior on a specific capture still needs confirming against that capture.
 - Concept notes describe common behavior. Stack behavior, default TTLs, and fingerprint values vary by version and configuration. Treat fingerprints as corroborating evidence only.
-- Nothing here is an exam dump. It is a working reference for analysis.
+- Pattern links point at `https://tonk.6b74.dev/net/<page>.html#<technique>`. `build.py` rejects an unknown page name; whether the technique still exists on that page is not checked, so recheck links when TONK NET data is reorganized.
 
 ## License
 
-Content is provided for study and reference use. Add a license file before accepting outside contributions.
+Content is provided for reference use. Add a license file before accepting outside contributions.

@@ -67,6 +67,9 @@ button.copy:hover{color:var(--text);border-color:var(--accent)}
 button.copy:focus-visible{outline:1px solid var(--accent);outline-offset:1px}
 pre.hex{font:12.5px/1.6 var(--mono);color:var(--code-ink);background:var(--bg3);border:1px solid var(--line);padding:10px 12px;border-radius:4px;overflow-x:auto;margin:8px 0}
 
+.tonk-ref{display:block;width:fit-content;margin-top:6px;font:600 10.5px var(--mono);letter-spacing:.05em;color:var(--accent);text-decoration:none;border:1px solid var(--line2);border-radius:4px;padding:1px 7px;white-space:nowrap}
+.tonk-ref:hover{border-color:var(--accent)}
+
 /* concept cards */
 .card{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:14px 16px;margin:12px 0}
 .card h3{margin-top:0;font:700 15px var(--sans)}
