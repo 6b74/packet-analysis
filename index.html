@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Packet Analysis Index</title>
+<meta name="description" content="Wireshark display filters, BPF capture filters, tshark workflows, protocol anchors and analysis notes for packet-level investigation and GCIA study.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Packet Analysis Index</h1>
+    <p class="lede">Wireshark display filters, BPF capture filters, tshark workflows, protocol anchors, and analysis notes for packet-level investigation and GCIA study.</p>
+    <p class="meta" id="meta"></p>
+    <input id="q" class="search" type="search" placeholder="Filter everything (for example: retransmission, dns, tls, offset)" aria-label="Filter index">
+    <p class="note" id="count" aria-live="polite"></p>
+    <nav class="toc" aria-label="Sections">
+      <a href="#concepts">Concepts</a>
+      <a href="#wireshark">Wireshark</a>
+      <a href="#bpf">BPF</a>
+      <a href="#tshark">tshark</a>
+      <a href="#headers">Anchors</a>
+      <a href="#zeek">Zeek and Suricata</a>
+      <a href="#patterns">Patterns</a>
+      <a href="#workflow">Workflow</a>
+      <a href="#checklist">Checklist</a>
+    </nav>
+  </header>
+
+  <section id="concepts"><h2>Concepts</h2><div id="concepts-body"></div></section>
+  <section id="wireshark"><h2>Wireshark display filters</h2><p class="note">Field names are case-sensitive. Verify any name with the filter autocomplete or <code>tshark -G fields</code>.</p><div id="wireshark-body"></div></section>
+  <section id="bpf"><h2>BPF capture filters</h2><p class="caveat">Capture filters run before anything is written. Use them to limit volume, never to hide evidence you may need.</p><div id="bpf-body"></div></section>
+  <section id="tshark"><h2>tshark</h2><p class="note">Use <code>-Y</code> for display filters. <code>-R</code> is deprecated. <code>-q</code> with <code>-z</code> suppresses per-packet output.</p><div id="tshark-body"></div></section>
+  <section id="headers"><h2>Header and protocol anchors</h2><div id="headers-body"></div></section>
+  <section id="zeek"><h2>Zeek and Suricata reference</h2><div id="zeek-body"></div></section>
+  <section id="patterns"><h2>Attack and anomaly patterns</h2><div id="patterns-body"></div></section>
+
+  <section id="workflow">
+    <h2>Triage workflow</h2>
+    <ol class="steps">
+      <li class="entry">Record capture facts first: duration, packet count, sensor position, timestamp precision, and any drops (<code>capinfos</code>). Hash the file and work on a copy.</li>
+      <li class="entry">Read the protocol hierarchy before any single packet. Unexpected protocols are often the finding.</li>
+      <li class="entry">Rank conversations by bytes and by packets. Note external hosts and any long-lived flows.</li>
+      <li class="entry">Run expert information and filter <code>tcp.analysis.flags</code>. Retransmission storms, resets, and zero windows often mark the real problem.</li>
+      <li class="entry">Pivot on one conversation with <code>tcp.stream</code>. Read the handshake, the first payload, and the teardown style.</li>
+      <li class="entry">Extract fields to CSV for timing, sizing, and naming analysis outside Wireshark.</li>
+      <li class="entry">Write findings as observable facts: frame numbers, UTC timestamps, addresses, and the exact filter that reproduces each one.</li>
+      <li class="entry">Cross-check Zeek logs (join on <code>uid</code>) and Suricata alerts (<code>sid</code>) before calling anything malicious.</li>
+    </ol>
+  </section>
+
+  <section id="checklist"><h2>GCIA study checklist</h2><p class="note">Progress is saved in this browser only.</p><p class="progress" id="progress"></p><div id="checklist-body"></div></section>
+
+  <footer>
+    <p>Reference only. Every filter and BPF expression in this index is compiled against the versions listed above by <code>tools/verify.py</code>. Confirm against your own build before relying on it in an exam or an investigation.</p>
+    <p>Source and data: <a href="https://github.com/6b74/packet-analysis">github.com/6b74/packet-analysis</a>. Add entries by editing the files in <code>data/</code>.</p>
+  </footer>
+</div>
+<script src="assets/site.js"></script>
+</body>
+</html>

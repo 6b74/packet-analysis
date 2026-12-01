@@ -1,0 +1,166 @@
+"""Generate tools/sample/sample.pcap: synthetic traffic that exercises the index filters.
+
+Run: python3 tools/make_sample.py
+Requires: scapy (pip install scapy)
+"""
+import os
+from scapy.all import (Ether, IP, TCP, UDP, ICMP, DNS, DNSQR, ARP, Raw,
+                       wrpcap, fragment)
+
+OUT = os.path.join(os.path.dirname(__file__), "sample", "sample.pcap")
+CLIENT, SERVER, SCANNER = "10.1.1.5", "203.0.113.10", "198.51.100.7"
+MAC_C, MAC_S = "00:11:22:33:44:55", "66:77:88:99:aa:bb"
+pkts = []
+
+# Full handshake, GET request, response, graceful close
+pkts += [
+    Ether(src=MAC_C, dst=MAC_S) / IP(src=CLIENT, dst=SERVER, ttl=64) / TCP(sport=51000, dport=80, flags="S", seq=1000, options=[("MSS", 1460), ("WScale", 7)]),
+    Ether(src=MAC_S, dst=MAC_C) / IP(src=SERVER, dst=CLIENT, ttl=128) / TCP(sport=80, dport=51000, flags="SA", seq=5000, ack=1001),
+    Ether(src=MAC_C, dst=MAC_S) / IP(src=CLIENT, dst=SERVER, ttl=64) / TCP(sport=51000, dport=80, flags="A", seq=1001, ack=5001),
+    Ether(src=MAC_C, dst=MAC_S) / IP(src=CLIENT, dst=SERVER, ttl=64) / TCP(sport=51000, dport=80, flags="PA", seq=1001, ack=5001) / Raw(b"GET /index.html HTTP/1.1\r\nHost: example.test\r\n\r\n"),
+    Ether(src=MAC_S, dst=MAC_C) / IP(src=SERVER, dst=CLIENT, ttl=128) / TCP(sport=80, dport=51000, flags="PA", seq=5001, ack=1001) / Raw(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n"),
+    Ether(src=MAC_C, dst=MAC_S) / IP(src=CLIENT, dst=SERVER, ttl=64) / TCP(sport=51000, dport=80, flags="FA", seq=1100, ack=5100),
+    Ether(src=MAC_S, dst=MAC_C) / IP(src=SERVER, dst=CLIENT, ttl=128) / TCP(sport=80, dport=51000, flags="FA", seq=5100, ack=1101),
+]
+
+# POST with cleartext FTP-style credential handling (FTP PASS)
+pkts += [
+    Ether(src=MAC_C, dst=MAC_S) / IP(src=CLIENT, dst=SERVER) / TCP(sport=51100, dport=21, flags="S", seq=2000),
+    Ether(src=MAC_C, dst=MAC_S) / IP(src=CLIENT, dst=SERVER) / TCP(sport=51100, dport=21, flags="PA", seq=2001, ack=1) / Raw(b"PASS hunter2\r\n"),
+    Ether(src=MAC_C, dst=MAC_S) / IP(src=CLIENT, dst=SERVER) / TCP(sport=51101, dport=80, flags="PA", seq=3001, ack=1) / Raw(b"POST /login HTTP/1.1\r\nHost: example.test\r\n\r\nuser=a"),
+]
+
+# SYN scan from a single source across many ports; mix of RST responses
+for port in range(20, 40):
+    pkts.append(Ether(src=MAC_C, dst=MAC_S) / IP(src=SCANNER, dst=CLIENT) / TCP(sport=40000, dport=port, flags="S", seq=7000))
+    pkts.append(Ether(src=MAC_S, dst=MAC_C) / IP(src=CLIENT, dst=SCANNER) / TCP(sport=port, dport=40000, flags="RA", seq=0, ack=7001))
+
+# Stealth scan probes: NULL, Xmas
+pkts += [
+    Ether() / IP(src=SCANNER, dst=CLIENT) / TCP(sport=41000, dport=23, flags=0, seq=1),
+    Ether() / IP(src=SCANNER, dst=CLIENT) / TCP(sport=41001, dport=23, flags="FPU", seq=1),
+]
+
+# DNS: normal A query, NXDOMAIN, long TXT tunnel-style query
+pkts += [
+    Ether() / IP(src=CLIENT, dst=SERVER) / UDP(sport=53000, dport=53) / DNS(id=1, rd=1, qd=DNSQR(qname="example.test.", qtype="A")),
+    Ether() / IP(src=SERVER, dst=CLIENT) / UDP(sport=53, dport=53000) / DNS(id=2, qr=1, rcode=3, qd=DNSQR(qname="nope.example.test.", qtype="A")),
+    Ether() / IP(src=CLIENT, dst=SERVER) / UDP(sport=53001, dport=53) / DNS(id=3, rd=1, qd=DNSQR(qname="aGVsbG8gd29ybGQgdGhpcyBpcyBhIHRlc3Qgb2YgdHVubmVsaW5n.c2.example.test.", qtype="TXT")),
+]
+
+# ICMP echo request/reply
+pkts += [
+    Ether() / IP(src=CLIENT, dst=SERVER) / ICMP(type=8),
+    Ether() / IP(src=SERVER, dst=CLIENT) / ICMP(type=0),
+]
+
+# Fragmented datagram
+frag_src = IP(src=CLIENT, dst=SERVER, flags=0) / UDP(sport=60000, dport=9999) / Raw(b"F" * 1600)
+pkts += [Ether() / f for f in fragment(frag_src, fragsize=800)]
+
+# ARP request, reply, gratuitous ARP
+pkts += [
+    Ether(src=MAC_C, dst="ff:ff:ff:ff:ff:ff") / ARP(op=1, psrc=CLIENT, pdst="10.1.1.1", hwsrc=MAC_C),
+    Ether(src="de:ad:be:ef:00:01", dst=MAC_C) / ARP(op=2, psrc="10.1.1.1", pdst=CLIENT, hwsrc="de:ad:be:ef:00:01", hwdst=MAC_C),
+    Ether(src="de:ad:be:ef:00:02", dst="ff:ff:ff:ff:ff:ff") / ARP(op=2, psrc="10.1.1.1", pdst="10.1.1.1", hwsrc="de:ad:be:ef:00:02", hwdst="ff:ff:ff:ff:ff:ff"),
+]
+
+# Fixed-interval beacon: same destination every 60 seconds
+for i in range(6):
+    p = Ether(src=MAC_C, dst=MAC_S) / IP(src=CLIENT, dst=SERVER) / TCP(sport=52000 + i, dport=443, flags="S", seq=9000)
+    p.time = 1700000000 + i * 60
+    pkts.append(p)
+
+
+# --- Extended coverage: each block targets one index entry ---
+from scapy.layers.dhcp import DHCP, BOOTP
+from scapy.layers.inet import IPerror, IPOption_RR
+from scapy.layers.dns import DNSRR
+
+# Large frame (frame.len > 1000)
+pkts.append(Ether(src=MAC_C, dst=MAC_S) / IP(src=CLIENT, dst=SERVER) / TCP(sport=51200, dport=8080, flags="PA", seq=4001, ack=1) / Raw(b"A" * 1400))
+
+# Retransmission: identical segment sent twice; then three duplicate ACKs from the server
+pkts.append(Ether(src=MAC_C, dst=MAC_S) / IP(src=CLIENT, dst=SERVER) / TCP(sport=51200, dport=8080, flags="PA", seq=5401, ack=1) / Raw(b"R" * 100))
+pkts.append(Ether(src=MAC_C, dst=MAC_S) / IP(src=CLIENT, dst=SERVER) / TCP(sport=51200, dport=8080, flags="PA", seq=5401, ack=1) / Raw(b"R" * 100))
+for _ in range(3):
+    pkts.append(Ether(src=MAC_S, dst=MAC_C) / IP(src=SERVER, dst=CLIENT) / TCP(sport=8080, dport=51200, flags="A", seq=1, ack=5401))
+
+# Zero window advertised by the server
+pkts.append(Ether(src=MAC_S, dst=MAC_C) / IP(src=SERVER, dst=CLIENT) / TCP(sport=8080, dport=51200, flags="A", seq=1, ack=5501, window=0))
+
+# Overlapping TCP segments carrying different bytes
+pkts.append(Ether(src=MAC_S, dst=MAC_C) / IP(src=SERVER, dst=CLIENT) / TCP(sport=8081, dport=51201, flags="PA", seq=8000, ack=1) / Raw(b"AAAA"))
+pkts.append(Ether(src=MAC_S, dst=MAC_C) / IP(src=SERVER, dst=CLIENT) / TCP(sport=8081, dport=51201, flags="PA", seq=8002, ack=1) / Raw(b"BBBB"))
+
+# Low TTL probe and packet with an IP record-route option
+pkts.append(Ether() / IP(src=SCANNER, dst=SERVER, ttl=3) / ICMP(type=8))
+pkts.append(Ether() / IP(src=CLIENT, dst=SERVER, options=[IPOption_RR(pointer=4, routers=["10.1.1.1"])]) / ICMP(type=8))
+
+# ICMP destination unreachable quoting the original UDP probe
+pkts.append(Ether() / IP(src=SERVER, dst=CLIENT) / ICMP(type=3, code=3) / IPerror(src=CLIENT, dst=SERVER) / UDP(sport=53002, dport=53))
+
+# DNS response carrying an answer
+pkts.append(Ether() / IP(src=SERVER, dst=CLIENT) / UDP(sport=53, dport=53001) / DNS(id=3, qr=1, rd=1, ra=1, qd=DNSQR(qname="example.test.", qtype="A"), an=DNSRR(rrname="example.test.", type="A", rdata="192.0.2.1")))
+
+# DHCP discover, offer (rogue second server), and ACK
+pkts.append(Ether(src=MAC_C, dst="ff:ff:ff:ff:ff:ff") / IP(src="0.0.0.0", dst="255.255.255.255") / UDP(sport=68, dport=67) / BOOTP(chaddr=bytes.fromhex("001122334455"), xid=0x1234) / DHCP(options=[("message-type", "discover"), "end"]))
+pkts.append(Ether(src="de:ad:be:ef:00:03", dst="ff:ff:ff:ff:ff:ff") / IP(src="10.1.1.250", dst="255.255.255.255") / UDP(sport=67, dport=68) / BOOTP(op=2, yiaddr="10.1.1.50", chaddr=bytes.fromhex("001122334455"), xid=0x1234) / DHCP(options=[("message-type", "offer"), ("server_id", "10.1.1.250"), "end"]))
+pkts.append(Ether(src="de:ad:be:ef:00:04", dst="ff:ff:ff:ff:ff:ff") / IP(src="10.1.1.1", dst="255.255.255.255") / UDP(sport=67, dport=68) / BOOTP(op=2, yiaddr="10.1.1.50", chaddr=bytes.fromhex("001122334455"), xid=0x1234) / DHCP(options=[("message-type", "ack"), ("server_id", "10.1.1.1"), "end"]))
+
+# HTTP Basic authentication and a command-line string in the body
+pkts.append(Ether(src=MAC_C, dst=MAC_S) / IP(src=CLIENT, dst=SERVER) / TCP(sport=51300, dport=80, flags="PA", seq=6001, ack=1) / Raw(b"GET /admin HTTP/1.1\r\nHost: example.test\r\nAuthorization: Basic dXNlcjpwYXNz\r\n\r\n"))
+pkts.append(Ether(src=MAC_C, dst=MAC_S) / IP(src=CLIENT, dst=SERVER) / TCP(sport=51301, dport=80, flags="PA", seq=6101, ack=1) / Raw(b"POST /run HTTP/1.1\r\nHost: example.test\r\n\r\ncmd.exe /c powershell -nop"))
+
+# TLS 1.2-style ClientHello with SNI, a Certificate handshake, and a fatal alert
+def tls_record(content_type, payload):
+    return bytes([content_type, 3, 1]) + len(payload).to_bytes(2, "big") + payload
+sni = b"example.test"
+sni_entry = b"\x00" + len(sni).to_bytes(2, "big") + sni
+sni_list = len(sni_entry).to_bytes(2, "big") + sni_entry
+ext = b"\x00\x00" + len(sni_list).to_bytes(2, "big") + sni_list
+extensions = len(ext).to_bytes(2, "big") + ext
+body = b"\x03\x03" + bytes(32) + b"\x00" + b"\x00\x02\x13\x01" + b"\x01\x00" + extensions
+hello = b"\x01" + len(body).to_bytes(3, "big") + body
+cert = b"\x0b" + (3).to_bytes(3, "big") + b"\x00\x00\x00"
+pkts.append(Ether(src=MAC_C, dst=MAC_S) / IP(src=CLIENT, dst=SERVER) / TCP(sport=51400, dport=443, flags="PA", seq=7001, ack=1) / Raw(tls_record(0x16, hello)))
+pkts.append(Ether(src=MAC_S, dst=MAC_C) / IP(src=SERVER, dst=CLIENT) / TCP(sport=443, dport=51400, flags="PA", seq=1, ack=7001 + len(tls_record(0x16, hello))) / Raw(tls_record(0x16, cert)))
+pkts.append(Ether(src=MAC_S, dst=MAC_C) / IP(src=SERVER, dst=CLIENT) / TCP(sport=443, dport=51400, flags="PA", seq=100, ack=7001) / Raw(tls_record(0x15, b"\x02\x30")))
+
+# --- BPF coverage and negative controls ---
+from scapy.layers.l2 import Dot1Q
+
+def tcp_pkt(sport, dport, tflags, payload=b"", **ipkw):
+    return Ether(src=MAC_C, dst=MAC_S) / IP(src=CLIENT, dst=SERVER, **ipkw) / TCP(sport=sport, dport=dport, flags=tflags, seq=100, ack=1 if "A" in str(tflags) else 0) / Raw(payload)
+
+pkts += [
+    tcp_pkt(51500, 4445, "S"),                                  # portrange
+    Ether() / IP(src=CLIENT, dst=SERVER, proto=47) / Raw(b"\x00\x00\x08\x00"),  # GRE
+    Ether() / IP(src="192.168.1.20", dst="192.168.1.1") / UDP(sport=5000, dport=5001),  # 192.168/16
+    tcp_pkt(51501, 443, "SEC"),                                 # ECN-setup SYN (0xc2)
+    tcp_pkt(51502, 22, "F"),                                    # FIN only (negative control for Xmas)
+    tcp_pkt(51503, 22, "SF"),                                   # SYN+FIN
+    tcp_pkt(51504, 443, "PA", b"x", flags="DF", tos=0x10, id=0),  # DF, ToS, IP ID 0
+    Ether(src=MAC_C, dst=MAC_S) / IP(src=CLIENT, dst=SERVER) / TCP(sport=51505, dport=80, flags="PAU", urgptr=1) / Raw(b"!"),
+    Ether() / IP(src=CLIENT, dst=SERVER) / UDP(sport=5002, dport=5003, len=6) / Raw(b""),  # malformed UDP length
+    Ether(src=MAC_S, dst=MAC_C) / IP(src=SERVER, dst=CLIENT) / TCP(sport=2222, dport=51506, flags="PA", seq=1, ack=1) / Raw(b"SSH-2.0-OpenSSH_9.6\r\n"),
+    # SMB on 445 with the 4-byte NetBIOS session header in front of the magic
+    Ether(src=MAC_C, dst=MAC_S) / IP(src=CLIENT, dst="10.1.1.20") / TCP(sport=51507, dport=445, flags="PA", seq=1, ack=1) / Raw(b"\x00\x00\x00\x40\xffSMB\x72" + bytes(59)),
+    Ether(src=MAC_C, dst=MAC_S) / IP(src=CLIENT, dst="10.1.1.20") / TCP(sport=51508, dport=445, flags="PA", seq=1, ack=1) / Raw(b"\x00\x00\x00\x40\xfeSMB" + bytes(60)),
+    # LLMNR query and a response from an unexpected host, NBNS query
+    Ether() / IP(src=CLIENT, dst="224.0.0.252") / UDP(sport=50000, dport=5355) / DNS(id=7, qd=DNSQR(qname="fileshar.")),
+    Ether() / IP(src="10.1.1.66", dst=CLIENT) / UDP(sport=5355, dport=50000) / DNS(id=7, qr=1, qd=DNSQR(qname="fileshar."), an=DNSRR(rrname="fileshar.", rdata="10.1.1.66")),
+    Ether() / IP(src=CLIENT, dst="10.1.1.255") / UDP(sport=137, dport=137) / Raw(bytes(50)),
+    Ether() / IP(src=CLIENT, dst=SERVER) / ICMP(type=8) / Raw(b"T" * 300),  # oversized echo
+    Ether() / IP(src="10.1.1.1", dst=CLIENT) / ICMP(type=11) / IPerror(src=CLIENT, dst=SERVER, ttl=1) / UDP(sport=33434, dport=33435),
+    tcp_pkt(51509, 88, "PA", bytes(900)),                        # Kerberos-sized
+    tcp_pkt(51510, 389, "PA", b"0"),                             # LDAP
+    tcp_pkt(51511, 3389, "S"),
+    tcp_pkt(51512, 5985, "S"),
+    # 802.1Q tagged SYN on VLAN 100
+    Ether(src=MAC_C, dst=MAC_S) / Dot1Q(vlan=100) / IP(src=CLIENT, dst=SERVER) / TCP(sport=51513, dport=80, flags="S"),
+]
+
+os.makedirs(os.path.dirname(OUT), exist_ok=True)
+wrpcap(OUT, pkts)
+print(f"wrote {len(pkts)} packets to {OUT}")

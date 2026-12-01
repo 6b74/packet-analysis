@@ -1,0 +1,204 @@
+[
+  {
+    "id": "hex-decode",
+    "title": "Decoding IPv4 and TCP from raw hex",
+    "body": [
+      "Work left to right using the offset tables in the Anchors section. Read the IPv4 header first, because IHL tells you where TCP begins. Then read TCP, because its data offset tells you where the payload begins. The 48 bytes below are a SYN from 10.1.1.5 to 203.0.113.10 port 80.",
+      "IPv4, bytes 0 to 19: 45 is version 4 with IHL 5, so the header is 20 bytes. 00 is DSCP and ECN. 0030 is a total length of 48. 1c46 is the IP ID. 4000 sets DF with fragment offset 0. 40 is TTL 64, which suggests a Linux or macOS sender within a few hops. 06 is TCP. d771 is the header checksum. 0a010105 is 10.1.1.5, and cb00710a is 203.0.113.10.",
+      "TCP, bytes 20 onward: c738 is source port 51000, and 0050 is destination port 80. 0a1b2c3d is the sequence number, and 00000000 is the acknowledgment, which is zero because ACK is not set. 70 puts the data offset at 7 words, a 28-byte header with 8 bytes of options. 02 is the flags byte with only SYN set. faf0 is a window of 64240. 4436 is the checksum, and 0000 is the urgent pointer.",
+      "Options, the last 8 bytes: 02 04 05b4 is MSS 1460. 01 is a NOP pad. 03 03 07 is window scale with a shift of 7. With TTL 64, window 64240, and MSS, NOP, window scale in that order, the packet is consistent with a Linux client. Treat that as a hypothesis; one packet is not attribution."
+    ],
+    "hex": "0000  45 00 00 30 1c 46 40 00 40 06 d7 71 0a 01 01 05\n0010  cb 00 71 0a c7 38 00 50 0a 1b 2c 3d 00 00 00 00\n0020  70 02 fa f0 44 36 00 00 02 04 05 b4 01 03 03 07",
+    "look_for": [
+      "IHL other than 5, which means IP options are present",
+      "Data offset of 5 on a SYN, since real stacks send options on SYN",
+      "A flags byte that is not a legal combination, such as 0x03 (SYN and FIN)"
+    ],
+    "bpf": [
+      "ip[0] & 0x0f > 5",
+      "tcp[13] = 0x02"
+    ],
+    "filters": [
+      "ip.hdr_len > 20",
+      "tcp.flags == 0x002"
+    ]
+  },
+  {
+    "id": "tcp-handshake",
+    "title": "TCP handshake and sequence numbers",
+    "body": [
+      "A TCP connection begins with a SYN carrying the client's initial sequence number (ISN). The server answers with a SYN-ACK, which sets its own ISN and acknowledges the client's ISN plus one. The client's final ACK acknowledges the server's ISN plus one. Each side consumes one sequence number for the SYN itself, which is why the acknowledgment values look off by one.",
+      "Wireshark displays relative sequence and acknowledgment numbers by default. Turn that off under Preferences, Protocols, TCP, when you need raw values for matching against another tool or a hex dump. Relative values make stream analysis readable, but they hide the actual ISN, which can matter when you are comparing against a known OS or tool fingerprint."
+    ],
+    "look_for": [
+      "SYN with options that differ from the host's normal profile",
+      "SYN-ACK with no matching SYN",
+      "ACK-only handshake completion missing, which points to a half-open or spoofed flow"
+    ],
+    "filters": [
+      "tcp.stream eq 0",
+      "tcp.flags.syn == 1"
+    ]
+  },
+  {
+    "id": "tcp-teardown",
+    "title": "Teardown styles: FIN, RST, and the half-close",
+    "body": [
+      "A graceful close sends FIN from each side, and each FIN is acknowledged. A side can half-close by sending FIN while still receiving data. An abortive close sends RST, which discards state immediately and gives no guarantee that buffered data arrived.",
+      "The teardown style is evidence. A stream that ends in RST from the server right after a long idle period often means a firewall or load balancer timed out the session. A client sending RST after a response it fully received can indicate a tool that does not want to keep the session."
+    ],
+    "look_for": [
+      "RST from a device that is not the server",
+      "FIN without ACK before data is complete",
+      "Streams that never close and age out in Zeek as OTH or SF with no FIN"
+    ],
+    "filters": [
+      "tcp.flags.fin == 1",
+      "tcp.flags.reset == 1"
+    ]
+  },
+  {
+    "id": "passive-fingerprinting",
+    "title": "Passive OS and tool fingerprinting",
+    "body": [
+      "Fields that a host sets by default leak its identity: the initial TTL, the TCP window size, the presence and order of TCP options (MSS, window scale, SACK permitted, timestamps), the DF bit, and the IP ID behavior. Common initial TTL values are 64 for many Linux and Unix stacks, 128 for Windows, and 255 for many network devices. The observed TTL is the initial value minus hops traveled, so you infer the initial value by rounding up to the nearest common default.",
+      "Treat fingerprints as hints. TTL and window values are configurable, and NAT, proxies, and load balancers rewrite or replace the values that matter. Corroborate with a second field before writing a conclusion in a report."
+    ],
+    "look_for": [
+      "Option order that differs from the claimed OS",
+      "TTL inconsistent with hop count to a known server",
+      "Window size that matches a scanning tool's default"
+    ],
+    "filters": [
+      "ip.ttl <= 64",
+      "tcp.options.mss_val",
+      "tcp.window_size_value"
+    ]
+  },
+  {
+    "id": "ip-fragmentation",
+    "title": "IPv4 fragmentation and reassembly ambiguity",
+    "body": [
+      "Fragment offset is measured in 8-byte units, and the More Fragments flag marks every fragment except the last. A receiver rebuilds the datagram from fragments, but RFC 791 does not define what to do when fragments overlap. Stacks differ: some keep the first data they see for a byte, others keep the last. An IDS that reassembles differently from the target can be shown one payload while the host runs another.",
+      "Analysis: reassemble in Wireshark, then compare the reassembled payload with what each fragment contributes. Watch for tiny first fragments that split a TCP header or a signature across fragment boundaries, and for offset values that imply overlaps with different bytes."
+    ],
+    "look_for": [
+      "Overlapping fragments with conflicting bytes",
+      "First fragment too small to hold the full TCP header",
+      "Fragments that never complete, which can exhaust reassembly buffers"
+    ],
+    "filters": [
+      "ip.flags.mf == 1 || ip.frag_offset > 0",
+      "ip.frag_offset > 0 && ip.frag_offset < 10"
+    ]
+  },
+  {
+    "id": "dns-anatomy",
+    "title": "DNS anatomy and tunneling metrics",
+    "body": [
+      "A DNS message has a 12-byte header (ID, flags, four counts), then question, answer, authority, and additional sections. The QR bit distinguishes query from response, and RCODE carries the outcome. Names are sequences of length-prefixed labels, and a label can be up to 63 bytes while a full name can reach 253 characters on the wire.",
+      "Tunneling shows up as a shape, not a single packet. Measure label length, the count of unique subdomains per parent domain, the proportion of TXT or NULL queries, and the entropy of labels. Benign CDN and telemetry domains also produce many unique subdomains, so compare against a baseline for the same parent before acting."
+    ],
+    "look_for": [
+      "One parent domain with thousands of unique labels in an hour",
+      "Queries with high character entropy and consistent length",
+      "Responses far larger than the requester's typical answer size"
+    ],
+    "filters": [
+      "dns.qry.type == 16",
+      "len(dns.qry.name) > 50",
+      "dns.flags.rcode == 3"
+    ]
+  },
+  {
+    "id": "tls-visibility",
+    "title": "What TLS exposes on the wire",
+    "body": [
+      "In TLS 1.2 the server certificate travels in cleartext, so its subject, issuer, and validity dates are visible to a passive observer. In TLS 1.3 the Certificate message is encrypted after ServerHello, which removes that visibility; only the ClientHello and ServerHello remain readable, along with the negotiated cipher and key share.",
+      "The ClientHello carries SNI, ALPN values, supported versions, cipher suites, and extensions. Those fields are the basis for JA3 and JA4 fingerprints, which hash client characteristics to cluster software. Encrypted Client Hello hides SNI when both client and server support it, so a session with a blank SNI in an environment that normally shows one deserves a question, not an automatic verdict."
+    ],
+    "look_for": [
+      "SNI absent or mismatched with the certificate name",
+      "Unusual cipher suites offered by a client with an unexpected user agent",
+      "Self-signed or very recently issued certificates on TLS 1.2 sessions"
+    ],
+    "filters": [
+      "tls.handshake.type == 1",
+      "tls.handshake.type == 2",
+      "tls.handshake.type == 11"
+    ]
+  },
+  {
+    "id": "http-evasion",
+    "title": "HTTP encoding, chunking, and visibility",
+    "body": [
+      "HTTP bodies may be chunked (Transfer-Encoding: chunked) and compressed (Content-Encoding). A signature that matches the raw bytes can miss the same content after compression or chunk boundaries split a keyword. URL encoding and mixed case in paths create the same problem at the request-line level.",
+      "In Wireshark, Follow HTTP Stream shows the decoded view, while frame searches show raw bytes. Compare both before concluding a payload is absent."
+    ],
+    "look_for": [
+      "Chunk sizes that split a known keyword",
+      "Gzip bodies on endpoints that normally return plain text",
+      "Repeated percent-encoded path segments"
+    ],
+    "filters": [
+      "http.request.uri contains \"%\"",
+      "http.content_encoding",
+      "http.transfer_encoding == \"chunked\""
+    ]
+  },
+  {
+    "id": "beaconing-math",
+    "title": "Timing analysis for beacons",
+    "body": [
+      "Beacons are periodic by design, but operators add jitter. Export epoch timestamps for one source-destination pair, compute the deltas between consecutive connections, and report the mean, median, standard deviation, and the coefficient of variation (standard deviation divided by mean). A low coefficient across many intervals is a strong structural signal, while a high value does not rule out a beacon that uses large jitter.",
+      "Ignore the first and last few intervals if the capture cuts off mid-session. Confirm the clock source of the sensor, because a skewed clock produces apparent regularity or irregularity that is an artifact."
+    ],
+    "look_for": [
+      "Coefficient of variation below about 0.1 across 30 or more intervals",
+      "Consistent payload size even when intervals vary",
+      "Connections clustered around a fixed minute mark"
+    ],
+    "filters": [
+      "ip.dst == <suspect>",
+      "frame.time_delta_displayed"
+    ]
+  },
+  {
+    "id": "evidence-handling",
+    "title": "Evidence handling and capture integrity",
+    "body": [
+      "Hash every capture on receipt with SHA-256 and record the hash in your notes before analysis. Work on a copy. Record the capture interface, the sensor location relative to the traffic, the snap length, and any drops reported by the capture tool, since truncated payloads and missing packets change which conclusions are defensible.",
+      "Report times in UTC and state the timezone used for any local display. Note whether timestamps came from the capture host or from an external source, and whether the sensor was synchronized."
+    ],
+    "look_for": [
+      "Snap length smaller than the protocol headers you need",
+      "Dropped packet counts reported by the capture tool",
+      "Timestamps that jump backward inside a single capture"
+    ],
+    "filters": [
+      "frame.time_relative < 0"
+    ]
+  },
+  {
+    "id": "bpf-pitfalls",
+    "title": "BPF pitfalls: ECN bits, VLAN tags, and offset math",
+    "body": [
+      "Exact flag matches break on ECN. A SYN from a stack negotiating ECN sets ECE and CWR as well, so the flags byte is 0xc2 and tcp[tcpflags] == tcp-syn does not match it. Mask the bits you care about instead: tcp[tcpflags] & (tcp-syn|tcp-ack) == tcp-syn matches every connection attempt whatever else is set.",
+      "VLAN tags move every offset by 4 bytes. On a trunk or a SPAN port that keeps 802.1Q tags, ip[8] and tcp[13] read the wrong bytes unless the expression includes the vlan keyword, which shifts all later offsets. Because the shift persists for the rest of the expression, write the untagged test first: tcp port 80 or (vlan and tcp port 80).",
+      "Payload offsets must add the TCP header length. (tcp[12] & 0xf0) >> 2 is the header length in bytes and is identical to (tcp[12] >> 4) * 4. A fixed offset of 20 fails on every SYN and on most data packets that carry timestamps. Protocols with their own framing move the target again: SMB over port 445 has a 4-byte NetBIOS session header, so the SMB magic sits at payload offset 4.",
+      "Test with != 0 only when any bit qualifies. tcp[tcpflags] & (tcp-fin|tcp-push|tcp-urg) != 0 matches every packet with any of those bits, which is most of a capture. Use == with the same mask when all bits must be present."
+    ],
+    "look_for": [
+      "Hunts that return far fewer SYNs than the conversation count suggests (ECN miss)",
+      "Filters that work in a lab and return nothing on a trunk port (VLAN miss)",
+      "Payload matches that only ever hit packets without TCP options"
+    ],
+    "filters": [
+      "tcp.flags.syn == 1 && tcp.flags.ece == 1 && tcp.flags.cwr == 1"
+    ],
+    "bpf": [
+      "tcp[tcpflags] & (tcp-syn|tcp-ack) == tcp-syn",
+      "tcp port 80 or (vlan and tcp port 80)"
+    ]
+  }
+]
