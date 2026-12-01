@@ -6,7 +6,7 @@
 <title>[TONK] Packet Analysis</title>
 <meta name="description" content="Wireshark display filters, BPF capture filters, tshark workflows, protocol anchors and analysis notes for packet-level investigation and threat hunting.">
 <link rel="icon" type="image/png" sizes="32x32" href="assets/img/goose-32.png"><link rel="icon" type="image/png" sizes="96x96" href="assets/img/goose-96.png"><link rel="apple-touch-icon" href="assets/img/goose-180.png">
-<link rel="stylesheet" href="assets/site.css?v=23053c715d">
+<link rel="stylesheet" href="assets/site.css?v=912b7cea78">
 <link rel="stylesheet" href="assets/tonk-theme.css?v=21a4270f55"><script src="assets/tonk-theme.js?v=b5da08e07d"></script><!-- tonk-theme -->
 </head>
 <body>
@@ -32,7 +32,7 @@
       <a href="#concepts">Concepts</a>
       <a href="#wireshark">Wireshark</a>
       <a href="#bpf">BPF</a>
-      <a href="#tshark">tshark</a>
+      <a href="#tshark">CLI tools</a>
       <a href="#headers">Anchors</a>
       <a href="#zeek">Zeek and Suricata</a>
       <a href="#patterns">Patterns</a>
@@ -43,7 +43,7 @@
 </div>
 
 <main class="wrap">
-  <section id="concepts"><h2>Concepts</h2><div id="concepts-body"><!-- build:concepts -->
+  <section id="concepts"><h2>Concepts<button type="button" class="h2-act" id="concepts-toggle" hidden>expand all</button></h2><div id="concepts-body"><!-- build:concepts -->
 <article class="card entry" id="evidence-handling">
 <h3>Evidence handling and capture integrity</h3>
 <p>Hash every capture on receipt with SHA-256 and record the hash in your notes before analysis. Work on a copy. Record the capture interface, the sensor location relative to the traffic, the snap length, and any drops reported by the capture tool, since truncated payloads and missing packets change which conclusions are defensible.</p>
@@ -368,7 +368,7 @@
 <tr class="entry"><td>TCP behind extension headers</td><td><div class="cmd"><code>ip6 protochain 6</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Walks the extension header chain. Plain tcp and fixed ip6[] offsets both miss these packets. Offline only: protochain compiles to a BPF loop with backward jumps, which the Linux kernel filter rejects (tcpdump prints &quot;Kernel filter failed: Invalid argument&quot; and filters in userspace, which can drop packets at high rates). For live capture use ip6[6] = 6 or tcp and accept missing TCP behind extension headers.</td></tr>
 </tbody></table>
 <!-- /build:bpf --></div></section>
-  <section id="tshark"><h2>tshark</h2><p class="note">Use <code>-Y</code> for display filters. <code>-R</code> is deprecated. <code>-q</code> with <code>-z</code> suppresses per-packet output. <code>-f</code> takes a BPF capture filter and works only with a live <code>-i</code> capture: with <code>-r</code> tshark refuses it, so offline subsetting always uses <code>-Y</code>.</p>
+  <section id="tshark"><h2>CLI tools: tshark, tcpdump, editcap, mergecap</h2><p class="note">Use <code>-Y</code> for display filters. <code>-R</code> is deprecated. <code>-q</code> with <code>-z</code> suppresses per-packet output. <code>-f</code> takes a BPF capture filter and works only with a live <code>-i</code> capture: with <code>-r</code> tshark refuses it, so offline subsetting always uses <code>-Y</code>.</p>
   <p class="note">tcpdump on Debian and Ubuntu drops privileges to the <code>tcpdump</code> user after opening the interface. With <code>-G</code> rotation the second file then fails with <code>Permission denied</code> unless the output directory is writable by <code>tcpdump</code> or you pass <code>-Z root</code>.</p><div id="tshark-body"><!-- build:tshark -->
 <h3>Triage</h3>
 <table class="grid-ref"><colgroup><col style="width:22%"><col style="width:42%"><col style="width:36%"></colgroup><thead><tr><th>Goal</th><th>Command</th><th>Note</th></tr></thead><tbody>
@@ -419,7 +419,7 @@
 <!-- /build:tshark --></div></section>
   <section id="headers"><h2>Header and protocol anchors</h2><div id="headers-body"><!-- build:headers -->
 <h3>TCP flags</h3>
-<table class="grid-anchor"><colgroup><col style="width:22%"><col style="width:30%"><col style="width:48%"></colgroup><thead><tr><th>Flag</th><th>Bit</th><th>Analysis meaning</th></tr></thead><tbody>
+<table class="grid-anchor"><colgroup><col style="width:20%"><col style="width:26%"><col style="width:54%"></colgroup><thead><tr><th>Flag</th><th>Bit</th><th>Analysis meaning</th></tr></thead><tbody>
 <tr class="entry"><td>FIN</td><td>0x01</td><td>Sender has finished sending; graceful close</td></tr>
 <tr class="entry"><td>SYN</td><td>0x02</td><td>Synchronize sequence numbers; opens a connection. SYN+ACK is 0x12</td></tr>
 <tr class="entry"><td>RST</td><td>0x04</td><td>Abort, or refused connection. Also used by middleboxes to tear down flows</td></tr>
@@ -431,7 +431,7 @@
 <tr class="entry"><td>Common combinations</td><td>value</td><td>0x002 SYN, 0x012 SYN-ACK, 0x010 ACK, 0x018 PSH-ACK, 0x011 FIN-ACK, 0x014 RST-ACK, 0x029 Nmap Xmas, 0x03f full Christmas tree, 0x0ff all eight with ECN</td></tr>
 </tbody></table>
 <h3>Common protocol values</h3>
-<table class="grid-anchor"><colgroup><col style="width:22%"><col style="width:30%"><col style="width:48%"></colgroup><thead><tr><th>Protocol</th><th>Field</th><th>Values</th></tr></thead><tbody>
+<table class="grid-anchor"><colgroup><col style="width:20%"><col style="width:26%"><col style="width:54%"></colgroup><thead><tr><th>Protocol</th><th>Field</th><th>Values</th></tr></thead><tbody>
 <tr class="entry"><td>ICMP</td><td>type</td><td>0 echo reply, 3 destination unreachable, 8 echo request, 11 time exceeded</td></tr>
 <tr class="entry"><td>ICMP</td><td>type 3 codes</td><td>0 net unreachable, 1 host unreachable, 2 protocol unreachable, 3 port unreachable, 4 fragmentation needed and DF set, 13 administratively prohibited</td></tr>
 <tr class="entry"><td>DNS</td><td>QTYPE</td><td>1 A, 2 NS, 5 CNAME, 12 PTR, 15 MX, 16 TXT, 28 AAAA, 251 IXFR, 252 AXFR, 255 ANY</td></tr>
@@ -447,7 +447,7 @@
 <tr class="entry"><td>QUIC</td><td>version</td><td>0x00000001 version 1 (RFC 9000), 0x6b3343cf version 2 (RFC 9369), 0x00000000 version negotiation</td></tr>
 </tbody></table>
 <h3>Header sizes and offsets</h3>
-<table class="grid-anchor"><colgroup><col style="width:22%"><col style="width:30%"><col style="width:48%"></colgroup><thead><tr><th>Header</th><th>Length or offset</th><th>Note</th></tr></thead><tbody>
+<table class="grid-anchor"><colgroup><col style="width:20%"><col style="width:26%"><col style="width:54%"></colgroup><thead><tr><th>Header</th><th>Length or offset</th><th>Note</th></tr></thead><tbody>
 <tr class="entry"><td>Ethernet II</td><td>14 bytes</td><td>Plus 4 bytes when 802.1Q tagged</td></tr>
 <tr class="entry"><td>IPv4</td><td>20 bytes minimum</td><td>IHL gives the length in 32-bit words. Fragment offset counts 8-byte units</td></tr>
 <tr class="entry"><td>TCP</td><td>20 to 60 bytes</td><td>Data offset is the high nibble of byte 12, in 32-bit words</td></tr>
@@ -456,14 +456,14 @@
 <tr class="entry"><td>DNS</td><td>12 bytes fixed</td><td>ID, flags, then QDCOUNT, ANCOUNT, NSCOUNT, ARCOUNT</td></tr>
 </tbody></table>
 <h3>Ethernet II byte offsets</h3>
-<table class="grid-anchor"><colgroup><col style="width:22%"><col style="width:30%"><col style="width:48%"></colgroup><thead><tr><th>Bytes</th><th>Field</th><th>Note</th></tr></thead><tbody>
+<table class="grid-anchor"><colgroup><col style="width:20%"><col style="width:26%"><col style="width:54%"></colgroup><thead><tr><th>Bytes</th><th>Field</th><th>Note</th></tr></thead><tbody>
 <tr class="entry"><td>0-5</td><td>Destination MAC</td><td>ff:ff:ff:ff:ff:ff is broadcast</td></tr>
 <tr class="entry"><td>6-11</td><td>Source MAC</td><td>First 3 bytes are the vendor OUI</td></tr>
 <tr class="entry"><td>12-13</td><td>EtherType</td><td>0x0800 IPv4, 0x0806 ARP, 0x86dd IPv6, 0x8100 802.1Q tag</td></tr>
 <tr class="entry"><td>14</td><td>Start of IP header</td><td>Shifts to 18 when an 802.1Q tag is present</td></tr>
 </tbody></table>
 <h3>IPv4 byte offsets</h3>
-<table class="grid-anchor"><colgroup><col style="width:22%"><col style="width:30%"><col style="width:48%"></colgroup><thead><tr><th>Bytes</th><th>Field</th><th>BPF and note</th></tr></thead><tbody>
+<table class="grid-anchor"><colgroup><col style="width:20%"><col style="width:26%"><col style="width:54%"></colgroup><thead><tr><th>Bytes</th><th>Field</th><th>BPF and note</th></tr></thead><tbody>
 <tr class="entry"><td>0</td><td>Version (high nibble), IHL (low nibble)</td><td>ip[0] &amp; 0x0f is IHL in 32-bit words. 0x45 is the normal value</td></tr>
 <tr class="entry"><td>1</td><td>DSCP (6 bits), ECN (2 bits)</td><td>ip[1]</td></tr>
 <tr class="entry"><td>2-3</td><td>Total length</td><td>ip[2:2], header plus data in bytes</td></tr>
@@ -477,7 +477,7 @@
 <tr class="entry"><td>20+</td><td>Options</td><td>Present only when IHL is above 5</td></tr>
 </tbody></table>
 <h3>IPv6 byte offsets</h3>
-<table class="grid-anchor"><colgroup><col style="width:22%"><col style="width:30%"><col style="width:48%"></colgroup><thead><tr><th>Bytes</th><th>Field</th><th>BPF and note</th></tr></thead><tbody>
+<table class="grid-anchor"><colgroup><col style="width:20%"><col style="width:26%"><col style="width:54%"></colgroup><thead><tr><th>Bytes</th><th>Field</th><th>BPF and note</th></tr></thead><tbody>
 <tr class="entry"><td>0-3</td><td>Version (4 bits), traffic class (8), flow label (20)</td><td>ip6[0] &gt;&gt; 4 is 6</td></tr>
 <tr class="entry"><td>4-5</td><td>Payload length</td><td>ip6[4:2], excludes the fixed 40-byte header</td></tr>
 <tr class="entry"><td>6</td><td>Next header</td><td>ip6[6]: 6 TCP, 17 UDP, 58 ICMPv6, 0 hop-by-hop, 43 routing, 44 fragment</td></tr>
@@ -487,7 +487,7 @@
 <tr class="entry"><td>40+</td><td>Extension headers or upper layer</td><td>Fixed 40-byte header, no IHL. Extension headers chain through their own next-header fields</td></tr>
 </tbody></table>
 <h3>TCP byte offsets</h3>
-<table class="grid-anchor"><colgroup><col style="width:22%"><col style="width:30%"><col style="width:48%"></colgroup><thead><tr><th>Bytes</th><th>Field</th><th>BPF and note</th></tr></thead><tbody>
+<table class="grid-anchor"><colgroup><col style="width:20%"><col style="width:26%"><col style="width:54%"></colgroup><thead><tr><th>Bytes</th><th>Field</th><th>BPF and note</th></tr></thead><tbody>
 <tr class="entry"><td>0-1</td><td>Source port</td><td>tcp[0:2]</td></tr>
 <tr class="entry"><td>2-3</td><td>Destination port</td><td>tcp[2:2]</td></tr>
 <tr class="entry"><td>4-7</td><td>Sequence number</td><td>tcp[4:4]</td></tr>
@@ -500,7 +500,7 @@
 <tr class="entry"><td>20+</td><td>Options</td><td>MSS, window scale, SACK, timestamps. Order is a fingerprint</td></tr>
 </tbody></table>
 <h3>UDP and ICMP byte offsets</h3>
-<table class="grid-anchor"><colgroup><col style="width:22%"><col style="width:30%"><col style="width:48%"></colgroup><thead><tr><th>Bytes</th><th>Field</th><th>BPF and note</th></tr></thead><tbody>
+<table class="grid-anchor"><colgroup><col style="width:20%"><col style="width:26%"><col style="width:54%"></colgroup><thead><tr><th>Bytes</th><th>Field</th><th>BPF and note</th></tr></thead><tbody>
 <tr class="entry"><td>UDP 0-1</td><td>Source port</td><td>udp[0:2]</td></tr>
 <tr class="entry"><td>UDP 2-3</td><td>Destination port</td><td>udp[2:2]</td></tr>
 <tr class="entry"><td>UDP 4-5</td><td>Length</td><td>udp[4:2], includes the 8-byte header</td></tr>
@@ -512,7 +512,7 @@
 <tr class="entry"><td>ICMP 4-7</td><td>Rest of header</td><td>Echo: identifier at 4-5, sequence at 6-7</td></tr>
 </tbody></table>
 <h3>Default OS values (passive fingerprinting)</h3>
-<table class="grid-anchor"><colgroup><col style="width:22%"><col style="width:30%"><col style="width:48%"></colgroup><thead><tr><th>Stack</th><th>Initial TTL</th><th>Typical SYN window and notes</th></tr></thead><tbody>
+<table class="grid-anchor"><colgroup><col style="width:20%"><col style="width:26%"><col style="width:54%"></colgroup><thead><tr><th>Stack</th><th>Initial TTL</th><th>Typical SYN window and notes</th></tr></thead><tbody>
 <tr class="entry"><td>Linux (modern kernels)</td><td>64</td><td>64240 with window scaling and the full option set; older kernels used 29200 or 5840</td></tr>
 <tr class="entry"><td>Windows 10, 11, Server 2016+</td><td>128</td><td>64240 with window scaling; Windows 7 era stacks used 8192</td></tr>
 <tr class="entry"><td>macOS and iOS</td><td>64</td><td>65535 with window scaling and timestamps</td></tr>
@@ -522,7 +522,7 @@
 </tbody></table>
 <!-- /build:headers --></div></section>
   <section id="zeek"><h2>Zeek and Suricata reference</h2><div id="zeek-body"><!-- build:zeek -->
-<table class="grid-anchor"><colgroup><col style="width:22%"><col style="width:30%"><col style="width:48%"></colgroup><thead><tr><th>Source</th><th>Item</th><th>Meaning</th></tr></thead><tbody>
+<table class="grid-anchor"><colgroup><col style="width:20%"><col style="width:26%"><col style="width:54%"></colgroup><thead><tr><th>Source</th><th>Item</th><th>Meaning</th></tr></thead><tbody>
 <tr class="entry"><td>Zeek conn.log</td><td>conn_state S0</td><td>Connection attempt seen, no reply</td></tr>
 <tr class="entry"><td>Zeek conn.log</td><td>conn_state SF</td><td>Normal establishment and normal FIN teardown. Requires both</td></tr>
 <tr class="entry"><td>Zeek conn.log</td><td>conn_state S1</td><td>Established, not terminated. A session that times out without FIN or RST lands here, not in SF</td></tr>
@@ -542,7 +542,7 @@
 <tr class="entry"><td>Crafted or illegal TCP flags</td><td>Flag combinations no stack produces: full Christmas tree, SYN with FIN, or values outside the legitimate set</td><td><div class="cmd"><code>tcp.flags &amp; 0x03f == 0x03f</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><div class="cmd"><code>tcp.flags.syn == 1 &amp;&amp; tcp.flags.fin == 1</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><span class="note">Group by source with Statistics, Endpoints. A single source points to a scanner or crafting tool; see Crafted packets in Concepts.</span></td></tr>
 <tr class="entry"><td>Beaconing<a class="tonk-ref" href="https://tonk.6b74.dev/net/c2.html#T1071" target="_blank" rel="noopener" title="Hunt T1071 on TONK NET">T1071 &#8599;</a></td><td>Fixed or narrow-jitter outbound connections to one destination; similar sizes; low byte variance</td><td><div class="cmd"><code>ip.dst == 203.0.113.10</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><span class="note">Export frame.time_epoch for the pair, compute inter-arrival deltas, and check the coefficient of variation (see Timing analysis for beacons).</span></td></tr>
 <tr class="entry"><td>DNS tunneling<a class="tonk-ref" href="https://tonk.6b74.dev/net/c2.html#T1071.004" target="_blank" rel="noopener" title="Hunt T1071.004 on TONK NET">T1071.004 &#8599;</a></td><td>High TXT or unusual QTYPE volume; long, high-entropy labels; many unique subdomains under one parent</td><td><div class="cmd"><code>dns.qry.type == 16</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><div class="cmd"><code>len(dns.qry.name) &gt; 50</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td></tr>
-<tr class="entry"><td>DNS amplification</td><td>Large DNS answers arriving with no matching query, often ANY or TXT, from many resolvers to one target</td><td><div class="cmd"><code>dns.flags.response == 1 &amp;&amp; !dns.response_to &amp;&amp; udp.length &gt; 512</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><div class="cmd"><code>dns.qry.type == 255</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><span class="note">Confirm the capture covers the query window: responses to queries sent before capture start also lack a match.</span></td></tr>
+<tr class="entry"><td>DNS amplification<a class="tonk-ref" href="https://attack.mitre.org/techniques/T1498/002/" target="_blank" rel="noopener" title="T1498.002 on MITRE ATT&amp;CK (no TONK NET row yet)">T1498.002 &#8599;</a></td><td>Large DNS answers arriving with no matching query, often ANY or TXT, from many resolvers to one target</td><td><div class="cmd"><code>dns.flags.response == 1 &amp;&amp; !dns.response_to &amp;&amp; udp.length &gt; 512</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><div class="cmd"><code>dns.qry.type == 255</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><span class="note">Confirm the capture covers the query window: responses to queries sent before capture start also lack a match.</span></td></tr>
 <tr class="entry"><td>Data exfiltration<a class="tonk-ref" href="https://tonk.6b74.dev/net/exfil.html#T1041" target="_blank" rel="noopener" title="Hunt T1041 on TONK NET">T1041 &#8599;</a></td><td>Sustained large outbound bytes to one external host, often at odd hours or over a non-standard port</td><td><div class="cmd"><code>frame.len &gt; 1000</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><span class="note">Statistics, Conversations, IPv4 tab, sorted by bytes A to B for outbound.</span></td></tr>
 <tr class="entry"><td>ARP spoofing<a class="tonk-ref" href="https://tonk.6b74.dev/net/credential.html#T1557.002" target="_blank" rel="noopener" title="Hunt T1557.002 on TONK NET">T1557.002 &#8599;</a></td><td>One IP mapped to several MACs; unsolicited replies; gratuitous ARP for a gateway address</td><td><div class="cmd"><code>arp.duplicate-address-detected</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><div class="cmd"><code>arp.isgratuitous == 1</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td></tr>
 <tr class="entry"><td>Rogue DHCP<a class="tonk-ref" href="https://tonk.6b74.dev/net/credential.html#T1557.003" target="_blank" rel="noopener" title="Hunt T1557.003 on TONK NET">T1557.003 &#8599;</a></td><td>OFFER packets from a second server identifier; clients accepting an unexpected gateway</td><td><div class="cmd"><code>dhcp.option.dhcp == 2</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td></tr>
@@ -591,6 +591,6 @@
   <span><a href="https://tonk.6b74.dev/">TONK</a> &middot; Packet Analysis</span>
   <span><i class="tonk-pip" aria-hidden="true" style="width:5px;height:5px;margin-right:7px"></i>built by <a href="https://6b74.dev">KT</a> &middot; 6b74</span>
 </footer>
-<script src="assets/site.js?v=caf325c5a4"></script>
+<script src="assets/site.js?v=7698cb517d"></script>
 </body>
 </html>
