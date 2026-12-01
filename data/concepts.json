@@ -121,7 +121,8 @@
     "title": "What TLS exposes on the wire",
     "body": [
       "In TLS 1.2 the server certificate travels in cleartext, so its subject, issuer, and validity dates are visible to a passive observer. In TLS 1.3 the Certificate message is encrypted after ServerHello, which removes that visibility; only the ClientHello and ServerHello remain readable, along with the negotiated cipher and key share.",
-      "The ClientHello carries SNI, ALPN values, supported versions, cipher suites, and extensions. Those fields are the basis for JA3 and JA4 fingerprints, which hash client characteristics to cluster software. Encrypted Client Hello hides SNI when both client and server support it, so a session with a blank SNI in an environment that normally shows one deserves a question, not an automatic verdict."
+      "The ClientHello carries SNI, ALPN values, supported versions, cipher suites, and extensions. Those fields are the basis for JA3 and JA4 fingerprints, which hash client characteristics to cluster software. Encrypted Client Hello hides SNI when both client and server support it, so a session with a blank SNI in an environment that normally shows one deserves a question, not an automatic verdict.",
+      "QUIC (HTTP/3, UDP 443) carries the TLS handshake inside its own packets. Initial packets are protected with keys derived from the connection ID that is visible on the wire, so Wireshark decrypts them and the ClientHello, SNI included, is readable much as it is in TCP TLS. Everything after the handshake is opaque. UDP 443 traffic that Wireshark does not decode as QUIC is worth a second look. ECH shows up as extension type 65037 (0xfe0d) in the ClientHello; the outer SNI then names the client-facing server, not the real destination."
     ],
     "look_for": [
       "SNI absent or mismatched with the certificate name",
@@ -131,7 +132,9 @@
     "filters": [
       "tls.handshake.type == 1",
       "tls.handshake.type == 2",
-      "tls.handshake.type == 11"
+      "tls.handshake.type == 11",
+      "quic && tls.handshake.type == 1",
+      "tls.handshake.extension.type == 65037"
     ]
   },
   {
@@ -212,14 +215,15 @@
     "title": "IPv6 on the wire and in BPF",
     "body": [
       "The IPv6 header is a fixed 40 bytes with no header length field and no checksum. Next header (byte 6) names what follows, and hop limit (byte 7) replaces TTL with the same default values. Fragmentation and options move into extension headers, each with its own next-header field, so the upper-layer protocol can sit at a variable offset.",
-      "In BPF, ip matches IPv4 only, and so do bare offset expressions such as tcp[tcpflags] or udp[10]. A SYN filter written for IPv4 silently misses every IPv6 connection, and libpcap rejects ip6 and tcp[...] outright as matching nothing. To test TCP fields over IPv6, read them through ip6[] at 40 plus the TCP offset: ip6[6] = 6 and ip6[53] & 0x12 = 0x02 is a SYN without ACK. That only works when TCP directly follows the 40-byte header. With extension headers in the way, fixed offsets and plain tcp both miss the packet; ip6 protochain 6 walks the chain and still finds it, but cannot be combined with offset tests.",
+      "In BPF, ip matches IPv4 only, and so do bare offset expressions such as tcp[tcpflags] or udp[10]. A SYN filter written for IPv4 silently misses every IPv6 connection, and libpcap rejects ip6 and tcp[...] outright as matching nothing. To test TCP fields over IPv6, read them through ip6[] at 40 plus the TCP offset: ip6[6] = 6 and ip6[53] & 0x12 = 0x02 is a SYN without ACK. That only works when TCP directly follows the 40-byte header. With extension headers in the way, fixed offsets and plain tcp both miss the packet; ip6 protochain 6 walks the chain and still finds it, but cannot be combined with offset tests. Use protochain on saved captures: it compiles to a loop with backward jumps that the Linux kernel's classic BPF loader rejects, so on a live interface tcpdump warns \"Kernel filter failed\" and falls back to filtering in userspace, where packets can drop under load. For high-rate live capture stay with ip6[6] = 6 or tcp and hunt the extension-header cases afterward from the saved file.",
       "ICMPv6 carries functions that IPv4 splits across protocols. Neighbor solicitation and advertisement (types 135 and 136) replace ARP, and router advertisements (type 134) hand out gateways and prefixes. A rogue router advertisement is the IPv6 equivalent of a rogue DHCP server, and it works on networks that never deliberately deployed IPv6."
     ],
     "look_for": [
       "Router advertisements from a host that is not a router",
       "Neighbor advertisements claiming a gateway address with a new MAC",
       "IPv6 traffic on a network documented as IPv4-only",
-      "Extension headers on ordinary traffic, which can be used to slip past filters that do not walk the chain"
+      "Extension headers on ordinary traffic, which can be used to slip past filters that do not walk the chain",
+      "\"Kernel filter failed\" in tcpdump output on a live interface, which means the filter is running in userspace"
     ],
     "filters": [
       "icmpv6.type == 134",
