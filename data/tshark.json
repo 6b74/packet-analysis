@@ -1,0 +1,140 @@
+[
+  {
+    "group": "Triage",
+    "goal": "Capture metadata",
+    "command": "capinfos -a -e -u file.pcapng",
+    "note": "Confirm duration, encapsulation, and timestamp precision before analysis."
+  },
+  {
+    "group": "Triage",
+    "goal": "Protocol hierarchy",
+    "command": "tshark -r file.pcapng -q -z io,phs",
+    "note": "Surfaces unexpected protocols before reading packets."
+  },
+  {
+    "group": "Triage",
+    "goal": "IP conversations",
+    "command": "tshark -r file.pcapng -q -z conv,ip",
+    "note": "Sort the output by bytes to find the heavy talkers."
+  },
+  {
+    "group": "Triage",
+    "goal": "TCP endpoints",
+    "command": "tshark -r file.pcapng -q -z endpoints,tcp",
+    "note": "Endpoint totals per host and port."
+  },
+  {
+    "group": "Triage",
+    "goal": "Expert information",
+    "command": "tshark -r file.pcapng -q -z expert",
+    "note": "Grouped anomaly summary. Use it to choose where to look."
+  },
+  {
+    "group": "Stream and objects",
+    "goal": "Follow a TCP stream as ASCII",
+    "command": "tshark -r file.pcapng -q -z follow,tcp,ascii,0",
+    "note": "Stream index 0 is the first stream; change the number for others."
+  },
+  {
+    "group": "Stream and objects",
+    "goal": "Export HTTP objects",
+    "command": "tshark -r file.pcapng --export-objects http,./objs",
+    "note": "Writes reassembled HTTP bodies to a directory. Hash them before opening."
+  },
+  {
+    "group": "Fields and subsets",
+    "goal": "DNS queries as CSV",
+    "command": "tshark -r file.pcapng -Y \"dns.flags.response == 0\" -T fields -e frame.time_epoch -e ip.src -e dns.qry.name -E separator=, -E header=y",
+    "note": "Feed the output to a script for frequency and entropy analysis."
+  },
+  {
+    "group": "Fields and subsets",
+    "goal": "HTTP host and URI pairs",
+    "command": "tshark -r file.pcapng -Y http.request -T fields -e ip.src -e http.host -e http.request.uri",
+    "note": "Fast view of web destinations and paths."
+  },
+  {
+    "group": "Fields and subsets",
+    "goal": "Write a filtered subset",
+    "command": "tshark -r file.pcapng -Y \"ip.addr == 10.1.1.5\" -w subset.pcapng",
+    "note": "Preserves the original timestamps for evidence handling."
+  },
+  {
+    "group": "Fields and subsets",
+    "goal": "Timestamps for beacon analysis",
+    "command": "tshark -r file.pcapng -Y \"ip.dst == 203.0.113.10\" -T fields -e frame.time_epoch -e ip.src -E separator=,",
+    "note": "Compute inter-arrival deltas outside Wireshark."
+  },
+  {
+    "group": "Fields and subsets",
+    "goal": "Discover field names",
+    "command": "tshark -G fields | grep -i \"tls.handshake\"",
+    "note": "Field names change between releases. Check here before writing a filter."
+  },
+  {
+    "group": "Capture and decryption",
+    "goal": "Ring-buffer capture",
+    "command": "tshark -i eth0 -f \"not port 22\" -b filesize:102400 -b files:20 -w cap.pcapng",
+    "note": "filesize is in kilobytes, so this writes 100 MB files and keeps 20."
+  },
+  {
+    "group": "Capture and decryption",
+    "goal": "Decrypt TLS with a key log",
+    "command": "tshark -r file.pcapng -o tls.keylog_file:keys.log -Y http2",
+    "note": "Requires the NSS key log written by the client during the session."
+  },
+  {
+    "group": "Capture and decryption",
+    "goal": "Write a client key log",
+    "command": "SSLKEYLOGFILE=$HOME/keys.log <client>",
+    "note": "Set before the client starts. Browsers and many libraries honor this variable."
+  },
+  {
+    "group": "tcpdump",
+    "goal": "Read a capture with a filter, no name lookups",
+    "command": "tcpdump -nn -r file.pcapng 'tcp[tcpflags] & (tcp-syn|tcp-ack) == tcp-syn'",
+    "note": "-nn prevents DNS and service lookups that leak your investigation and slow output."
+  },
+  {
+    "group": "tcpdump",
+    "goal": "Hex and ASCII payload view",
+    "command": "tcpdump -nn -X -r file.pcapng 'host 10.1.1.5'",
+    "note": "-XX adds the link-layer header. -A prints ASCII only."
+  },
+  {
+    "group": "tcpdump",
+    "goal": "Show MAC addresses",
+    "command": "tcpdump -nn -e -r file.pcapng arp",
+    "note": "-e prints the Ethernet header; needed for ARP and VLAN work."
+  },
+  {
+    "group": "tcpdump",
+    "goal": "Absolute timestamps",
+    "command": "tcpdump -nn -tttt -r file.pcapng",
+    "note": "Readable date and time per line for correlation with logs."
+  },
+  {
+    "group": "tcpdump",
+    "goal": "Full-size forensic capture",
+    "command": "tcpdump -i eth0 -nn -s 0 -U -w hunt.pcap",
+    "note": "-s 0 uses the maximum snap length; -U flushes each packet so an interrupted capture still has data."
+  },
+  {
+    "group": "tcpdump",
+    "goal": "Ring buffer by time",
+    "command": "tcpdump -i eth0 -nn -s 0 -B 4096 -G 300 -W 288 -w hunt_%Y%m%d_%H%M%S.pcap",
+    "note": "Five-minute files, 288 kept, about 24 hours. -B raises the kernel buffer in KiB to reduce drops."
+  },
+  {
+    "group": "tcpdump",
+    "goal": "Pipe live packets into Zeek",
+    "command": "tcpdump -i eth0 -nn -s 0 -U -w - | zeek -r -",
+    "note": "Zeek writes its logs in the current directory."
+  },
+  {
+    "group": "tcpdump",
+    "goal": "Compile a filter without capturing",
+    "command": "tcpdump -d 'tcp[13] = 0x02'",
+    "note": "Prints the BPF program. Use it to check syntax and see how an expression compiles."
+  }
+]

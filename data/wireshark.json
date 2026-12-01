@@ -1,0 +1,348 @@
+[
+  {
+    "group": "Stream and noise",
+    "goal": "Isolate one TCP conversation",
+    "filters": [
+      "tcp.stream eq 5"
+    ],
+    "note": "Find the stream index on any packet, then pivot. Works for UDP with udp.stream in Wireshark 4.x."
+  },
+  {
+    "group": "Stream and noise",
+    "goal": "Strip background protocols",
+    "filters": [
+      "!(arp or icmp or dns or mdns or llmnr or nbns)"
+    ],
+    "note": "Use before scanning for unexpected application traffic."
+  },
+  {
+    "group": "Stream and noise",
+    "goal": "Packets with a specific IP in either direction",
+    "filters": [
+      "ip.addr == 10.1.1.5"
+    ],
+    "note": "ip.addr matches source or destination. Use ip.src and ip.dst to separate direction."
+  },
+  {
+    "group": "Stream and noise",
+    "goal": "Frames larger than a threshold",
+    "filters": [
+      "frame.len > 1000"
+    ],
+    "note": "Starting point for exfiltration review; pair with conversation statistics."
+  },
+  {
+    "group": "TCP",
+    "goal": "Connection attempts without a reply yet",
+    "filters": [
+      "tcp.flags.syn == 1 && tcp.flags.ack == 0"
+    ],
+    "note": "Includes both scan probes and legitimate new connections. Count distinct destination ports to separate them. Unlike the exact BPF match, this form still catches ECN-setup SYNs."
+  },
+  {
+    "group": "TCP",
+    "goal": "SYN-ACK responses (open ports)",
+    "filters": [
+      "tcp.flags.syn == 1 && tcp.flags.ack == 1"
+    ],
+    "note": "A response from the target to a probe. Compare against the SYN list to see which ports answered."
+  },
+  {
+    "group": "TCP",
+    "goal": "NULL scan (no flags)",
+    "filters": [
+      "tcp.flags == 0x000"
+    ],
+    "note": "Probes with no flags set. Hosts following RFC 793 answer closed ports with RST."
+  },
+  {
+    "group": "TCP",
+    "goal": "Xmas scan (FIN, PSH, URG)",
+    "filters": [
+      "tcp.flags.fin == 1 && tcp.flags.push == 1 && tcp.flags.urg == 1"
+    ],
+    "note": "Stealth probe pattern. Same RFC 793 response logic as NULL."
+  },
+  {
+    "group": "TCP",
+    "goal": "Resets",
+    "filters": [
+      "tcp.flags.reset == 1"
+    ],
+    "note": "Closed ports, aborted connections, and inline filtering devices all produce RST. Check the source to tell them apart."
+  },
+  {
+    "group": "TCP",
+    "goal": "Retransmissions",
+    "filters": [
+      "tcp.analysis.retransmission"
+    ],
+    "note": "Packet loss, asymmetric path, or a device dropping traffic. A storm to one host is a symptom, not a verdict."
+  },
+  {
+    "group": "TCP",
+    "goal": "All expert-flagged TCP anomalies",
+    "filters": [
+      "tcp.analysis.flags"
+    ],
+    "note": "Includes retransmissions, duplicate ACKs, out-of-order segments, and zero windows. Start here on any unknown capture."
+  },
+  {
+    "group": "TCP",
+    "goal": "Zero window (receiver back-pressure)",
+    "filters": [
+      "tcp.analysis.zero_window"
+    ],
+    "note": "The receiver advertised a window of zero. Persistent zero windows suggest a stalled application or a slowloris-style hold."
+  },
+  {
+    "group": "TCP",
+    "goal": "Overlapping TCP segments",
+    "filters": [
+      "tcp.segment.overlap"
+    ],
+    "note": "Overlapping data is ambiguous. Different stacks resolve it differently, which is an evasion vector."
+  },
+  {
+    "group": "TCP",
+    "goal": "Duplicate ACKs",
+    "filters": [
+      "tcp.analysis.duplicate_ack"
+    ],
+    "note": "Three duplicate ACKs trigger fast retransmit. Common when a single segment is lost."
+  },
+  {
+    "group": "IP",
+    "goal": "Fragmented IPv4 traffic",
+    "filters": [
+      "ip.flags.mf == 1 || ip.frag_offset > 0"
+    ],
+    "note": "Any fragment. Legitimate fragmentation is rare on modern networks, so treat a cluster as worth explaining."
+  },
+  {
+    "group": "IP",
+    "goal": "Low TTL",
+    "filters": [
+      "ip.ttl < 10"
+    ],
+    "note": "Matches the BPF entry ip[8] < 10. Raise the threshold to fit your sensor's hop distance; traceroute and TTL-limited evasion probes land here."
+  },
+  {
+    "group": "IP",
+    "goal": "Packets with IP options",
+    "filters": [
+      "ip.opt.type"
+    ],
+    "note": "IP options are rare in normal traffic. Record-route and source-route options are high-signal."
+  },
+  {
+    "group": "UDP and DNS",
+    "goal": "DNS queries for a name",
+    "filters": [
+      "dns.qry.name contains \"example\""
+    ],
+    "note": "Substring match. Use dns.qry.name == for an exact match."
+  },
+  {
+    "group": "UDP and DNS",
+    "goal": "NXDOMAIN responses",
+    "filters": [
+      "dns.flags.rcode == 3"
+    ],
+    "note": "Bursts of NXDOMAIN from one client suggest DGA activity or a misconfigured search suffix."
+  },
+  {
+    "group": "UDP and DNS",
+    "goal": "TXT queries (tunneling candidate)",
+    "filters": [
+      "dns.qry.type == 16"
+    ],
+    "note": "Legitimate TXT use exists (SPF, DKIM, verification). Volume and destination domain matter more than the type alone."
+  },
+  {
+    "group": "UDP and DNS",
+    "goal": "Long query names",
+    "filters": [
+      "len(dns.qry.name) > 50"
+    ],
+    "note": "Encoded payloads in subdomain labels push names long. Check label count and randomness too."
+  },
+  {
+    "group": "UDP and DNS",
+    "goal": "DNS responses carrying answers",
+    "filters": [
+      "dns.flags.response == 1 && dns.count.answers > 0"
+    ],
+    "note": "Use with dns.resp.name to build a resolution map for a host."
+  },
+  {
+    "group": "HTTP",
+    "goal": "HTTP POST requests",
+    "filters": [
+      "http.request.method == \"POST\""
+    ],
+    "note": "Upload or form submission. Inspect the body for credentials or staged data."
+  },
+  {
+    "group": "HTTP",
+    "goal": "HTTP errors",
+    "filters": [
+      "http.response.code >= 400"
+    ],
+    "note": "Scanning and fuzzing generate 404 bursts. Look at the URIs requested, not just the count."
+  },
+  {
+    "group": "HTTP",
+    "goal": "Requests by host header",
+    "filters": [
+      "http.host contains \"example\""
+    ],
+    "note": "Host header reveals the virtual host and can differ from the IP-based destination."
+  },
+  {
+    "group": "HTTP",
+    "goal": "Basic authentication in cleartext",
+    "filters": [
+      "http.authbasic"
+    ],
+    "note": "Base64 is encoding, not encryption. Decode the value to read the credential."
+  },
+  {
+    "group": "HTTP",
+    "goal": "Raw byte search in any protocol",
+    "filters": [
+      "frame contains \"cmd.exe\"",
+      "frame matches \"(?i)powershell\""
+    ],
+    "note": "Searches the whole frame, including headers. Case-insensitive regex uses (?i)."
+  },
+  {
+    "group": "TLS",
+    "goal": "TLS ClientHello messages",
+    "filters": [
+      "tls.handshake.type == 1"
+    ],
+    "note": "The client hello is plaintext. Use it for SNI, ALPN, cipher, and extension review."
+  },
+  {
+    "group": "TLS",
+    "goal": "SNI contains a string",
+    "filters": [
+      "tls.handshake.extensions_server_name contains \"example\""
+    ],
+    "note": "SNI is cleartext in TLS 1.2 and 1.3 unless Encrypted Client Hello is in use."
+  },
+  {
+    "group": "TLS",
+    "goal": "Certificates in transit",
+    "filters": [
+      "tls.handshake.type == 11"
+    ],
+    "note": "Visible in TLS 1.2. TLS 1.3 encrypts the Certificate message, so this returns nothing for 1.3 sessions."
+  },
+  {
+    "group": "TLS",
+    "goal": "Alerts",
+    "filters": [
+      "tls.alert_message"
+    ],
+    "note": "Alerts such as unknown_ca or bad_certificate explain failed handshakes."
+  },
+  {
+    "group": "ICMP",
+    "goal": "ICMP echo requests",
+    "filters": [
+      "icmp.type == 8"
+    ],
+    "note": "Reachability probes or ICMP tunneling. Compare payload sizes across packets."
+  },
+  {
+    "group": "ICMP",
+    "goal": "Destination unreachable",
+    "filters": [
+      "icmp.type == 3"
+    ],
+    "note": "Contains the original IP header inside the payload. Expand it to see the probed flow."
+  },
+  {
+    "group": "ARP",
+    "goal": "ARP replies",
+    "filters": [
+      "arp.opcode == 2"
+    ],
+    "note": "Unsolicited replies are the core of ARP spoofing detection."
+  },
+  {
+    "group": "ARP",
+    "goal": "Gratuitous ARP",
+    "filters": [
+      "arp.isgratuitous == 1"
+    ],
+    "note": "Legitimate on failover and address changes. Suspicious when a gateway address claims a new MAC."
+  },
+  {
+    "group": "ARP",
+    "goal": "Duplicate address detected",
+    "filters": [
+      "arp.duplicate-address-detected"
+    ],
+    "note": "Wireshark flags IP addresses seen with more than one MAC."
+  },
+  {
+    "group": "DHCP",
+    "goal": "DHCP ACK messages",
+    "filters": [
+      "dhcp.option.dhcp == 5"
+    ],
+    "note": "Confirms a lease. Compare the server identifier across ACKs."
+  },
+  {
+    "group": "DHCP",
+    "goal": "DHCP OFFER messages",
+    "filters": [
+      "dhcp.option.dhcp == 2"
+    ],
+    "note": "Multiple OFFERs with different server identifiers point to a rogue DHCP server."
+  },
+  {
+    "group": "Identity and file sharing",
+    "goal": "Kerberos AS-REQ and TGS-REQ",
+    "filters": [
+      "kerberos.msg_type == 10",
+      "kerberos.msg_type == 12"
+    ],
+    "note": "Authentication and service ticket requests. Look at requested encryption types for downgrade or roasting activity."
+  },
+  {
+    "group": "Identity and file sharing",
+    "goal": "SMB2 CREATE requests",
+    "filters": [
+      "smb2.cmd == 5"
+    ],
+    "note": "File open or create operations. Pair with the file name field to see what was touched."
+  },
+  {
+    "group": "Identity and file sharing",
+    "goal": "Cleartext FTP passwords",
+    "filters": [
+      "ftp.request.command == \"PASS\""
+    ],
+    "note": "FTP sends credentials without encryption."
+  },
+  {
+    "group": "TCP",
+    "goal": "ECN-setup SYN",
+    "filters": [
+      "tcp.flags.syn == 1 && tcp.flags.ece == 1 && tcp.flags.cwr == 1"
+    ],
+    "note": "Legitimate ECN negotiation. Listed because exact flag matching in BPF misses these packets."
+  },
+  {
+    "group": "IP",
+    "goal": "802.1Q tagged frames",
+    "filters": [
+      "vlan.id == 100"
+    ],
+    "note": "Wireshark decodes the tag for you. BPF does not, which is why the vlan keyword matters at capture time."
+  }
+]
