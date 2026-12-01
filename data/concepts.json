@@ -1,5 +1,21 @@
 [
   {
+    "id": "evidence-handling",
+    "title": "Evidence handling and capture integrity",
+    "body": [
+      "Hash every capture on receipt with SHA-256 and record the hash in your notes before analysis. Work on a copy. Record the capture interface, the sensor location relative to the traffic, the snap length, and any drops reported by the capture tool, since truncated payloads and missing packets change which conclusions are defensible.",
+      "Report times in UTC and state the timezone used for any local display. Note whether timestamps came from the capture host or from an external source, and whether the sensor was synchronized."
+    ],
+    "look_for": [
+      "Snap length smaller than the protocol headers you need",
+      "Dropped packet counts reported by the capture tool",
+      "Timestamps that jump backward inside a single capture"
+    ],
+    "filters": [
+      "frame.time_relative < 0"
+    ]
+  },
+  {
     "id": "hex-decode",
     "title": "Decoding IPv4 and TCP from raw hex",
     "body": [
@@ -170,22 +186,6 @@
     "filters": [
       "ip.dst == <suspect>",
       "frame.time_delta_displayed"
-    ]
-  },
-  {
-    "id": "evidence-handling",
-    "title": "Evidence handling and capture integrity",
-    "body": [
-      "Hash every capture on receipt with SHA-256 and record the hash in your notes before analysis. Work on a copy. Record the capture interface, the sensor location relative to the traffic, the snap length, and any drops reported by the capture tool, since truncated payloads and missing packets change which conclusions are defensible.",
-      "Report times in UTC and state the timezone used for any local display. Note whether timestamps came from the capture host or from an external source, and whether the sensor was synchronized."
-    ],
-    "look_for": [
-      "Snap length smaller than the protocol headers you need",
-      "Dropped packet counts reported by the capture tool",
-      "Timestamps that jump backward inside a single capture"
-    ],
-    "filters": [
-      "frame.time_relative < 0"
     ]
   },
   {

@@ -5,7 +5,11 @@
     "filters": [
       "tcp.flags.syn == 1 && tcp.flags.ack == 0",
       "tcp.flags.reset == 1"
-    ]
+    ],
+    "tonk": {
+      "page": "discovery",
+      "technique": "T1046"
+    }
   },
   {
     "pattern": "Stealth scans",
@@ -13,7 +17,11 @@
     "filters": [
       "tcp.flags == 0x000",
       "tcp.flags.fin == 1 && tcp.flags.push == 1 && tcp.flags.urg == 1"
-    ]
+    ],
+    "tonk": {
+      "page": "discovery",
+      "technique": "T1046"
+    }
   },
   {
     "pattern": "Beaconing",
@@ -21,7 +29,11 @@
     "filters": [
       "ip.dst == 203.0.113.10"
     ],
-    "action": "Export frame.time_epoch for the pair, compute inter-arrival deltas, and check the coefficient of variation (see Timing analysis for beacons)."
+    "action": "Export frame.time_epoch for the pair, compute inter-arrival deltas, and check the coefficient of variation (see Timing analysis for beacons).",
+    "tonk": {
+      "page": "c2",
+      "technique": "T1071"
+    }
   },
   {
     "pattern": "DNS tunneling",
@@ -29,7 +41,11 @@
     "filters": [
       "dns.qry.type == 16",
       "len(dns.qry.name) > 50"
-    ]
+    ],
+    "tonk": {
+      "page": "c2",
+      "technique": "T1071.004"
+    }
   },
   {
     "pattern": "Data exfiltration",
@@ -37,7 +53,11 @@
     "filters": [
       "frame.len > 1000"
     ],
-    "action": "Statistics, Conversations, IPv4 tab, sorted by bytes A to B for outbound."
+    "action": "Statistics, Conversations, IPv4 tab, sorted by bytes A to B for outbound.",
+    "tonk": {
+      "page": "exfil",
+      "technique": "T1041"
+    }
   },
   {
     "pattern": "ARP spoofing",
@@ -45,14 +65,22 @@
     "filters": [
       "arp.duplicate-address-detected",
       "arp.isgratuitous == 1"
-    ]
+    ],
+    "tonk": {
+      "page": "credential",
+      "technique": "T1557.002"
+    }
   },
   {
     "pattern": "Rogue DHCP",
     "indicators": "OFFER packets from a second server identifier; clients accepting an unexpected gateway",
     "filters": [
       "dhcp.option.dhcp == 2"
-    ]
+    ],
+    "tonk": {
+      "page": "credential",
+      "technique": "T1557.003"
+    }
   },
   {
     "pattern": "Evasion by fragmentation",
