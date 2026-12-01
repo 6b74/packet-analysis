@@ -6,8 +6,8 @@
 <title>[TONK] Packet Analysis</title>
 <meta name="description" content="Wireshark display filters, BPF capture filters, tshark workflows, protocol anchors and analysis notes for packet-level investigation and GCIA study.">
 <link rel="icon" type="image/png" sizes="32x32" href="assets/img/goose-32.png"><link rel="icon" type="image/png" sizes="96x96" href="assets/img/goose-96.png"><link rel="apple-touch-icon" href="assets/img/goose-180.png">
-<link rel="stylesheet" href="assets/site.css?v=20261201">
-<link rel="stylesheet" href="assets/tonk-theme.css?v=20261201"><script src="assets/tonk-theme.js?v=20261201"></script><!-- tonk-theme -->
+<link rel="stylesheet" href="assets/site.css?v=b9e146bfbd">
+<link rel="stylesheet" href="assets/tonk-theme.css?v=21a4270f55"><script src="assets/tonk-theme.js?v=b5da08e07d"></script><!-- tonk-theme -->
 </head>
 <body>
 <header class="top">
@@ -21,7 +21,7 @@
 <div class="hero">
   <h1>Packet Analysis</h1>
   <p class="sub">Wireshark display filters, BPF capture filters, tshark and tcpdump workflows, protocol anchors, and analysis notes for packet-level investigation and GCIA study.</p>
-  <p class="meta" id="meta"></p>
+  <p class="meta" id="meta"><!-- build:meta -->Verified against tshark 4.2.2 and tcpdump 4.99.4. Last verified 2026-12-01.<!-- /build:meta --></p>
   <input id="q" class="search" type="search" placeholder="Filter everything (for example: retransmission, dns, tls, offset)" aria-label="Filter index">
   <p class="count" id="count" aria-live="polite"></p>
   <nav class="toc" aria-label="Sections">
@@ -38,13 +38,483 @@
 </div>
 
 <main class="wrap">
-  <section id="concepts"><h2>Concepts</h2><div id="concepts-body"></div></section>
-  <section id="wireshark"><h2>Wireshark display filters</h2><p class="note">Field names are case-sensitive. Verify any name with the filter autocomplete or <code>tshark -G fields</code>.</p><div id="wireshark-body"></div></section>
-  <section id="bpf"><h2>BPF capture filters</h2><p class="caveat">Capture filters run before anything is written. Use them to limit volume, never to hide evidence you may need.</p><div id="bpf-body"></div></section>
-  <section id="tshark"><h2>tshark</h2><p class="note">Use <code>-Y</code> for display filters. <code>-R</code> is deprecated. <code>-q</code> with <code>-z</code> suppresses per-packet output.</p><div id="tshark-body"></div></section>
-  <section id="headers"><h2>Header and protocol anchors</h2><div id="headers-body"></div></section>
-  <section id="zeek"><h2>Zeek and Suricata reference</h2><div id="zeek-body"></div></section>
-  <section id="patterns"><h2>Attack and anomaly patterns</h2><div id="patterns-body"></div></section>
+  <section id="concepts"><h2>Concepts</h2><div id="concepts-body"><!-- build:concepts -->
+<article class="card entry" id="hex-decode">
+<h3>Decoding IPv4 and TCP from raw hex</h3>
+<pre class="hex" aria-label="Hex dump">0000  45 00 00 30 1c 46 40 00 40 06 d7 71 0a 01 01 05
+0010  cb 00 71 0a c7 38 00 50 0a 1b 2c 3d 00 00 00 00
+0020  70 02 fa f0 44 36 00 00 02 04 05 b4 01 03 03 07</pre>
+<p>Work left to right using the offset tables in the Anchors section. Read the IPv4 header first, because IHL tells you where TCP begins. Then read TCP, because its data offset tells you where the payload begins. The 48 bytes above are a SYN from 10.1.1.5 to 203.0.113.10 port 80.</p>
+<p>IPv4, bytes 0 to 19: 45 is version 4 with IHL 5, so the header is 20 bytes. 00 is DSCP and ECN. 0030 is a total length of 48. 1c46 is the IP ID. 4000 sets DF with fragment offset 0. 40 is TTL 64, which suggests a Linux or macOS sender within a few hops. 06 is TCP. d771 is the header checksum. 0a010105 is 10.1.1.5, and cb00710a is 203.0.113.10.</p>
+<p>TCP, bytes 20 onward: c738 is source port 51000, and 0050 is destination port 80. 0a1b2c3d is the sequence number, and 00000000 is the acknowledgment, which is zero because ACK is not set. 70 puts the data offset at 7 words, a 28-byte header with 8 bytes of options. 02 is the flags byte with only SYN set. faf0 is a window of 64240. 4436 is the checksum, and 0000 is the urgent pointer.</p>
+<p>Options, the last 8 bytes: 02 04 05b4 is MSS 1460. 01 is a NOP pad. 03 03 07 is window scale with a shift of 7. With TTL 64, window 64240, and MSS, NOP, window scale in that order, the packet is consistent with a Linux client. Treat that as a hypothesis; one packet is not attribution.</p>
+<p class="note">Look for:</p><ul class="look"><li>IHL other than 5, which means IP options are present</li><li>Data offset of 5 on a SYN, since real stacks send options on SYN</li><li>A flags byte that is not a legal combination, such as 0x03 (SYN and FIN)</li></ul>
+<p class="note">Display filters:</p><div class="cmd"><code>ip.hdr_len &gt; 20</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><div class="cmd"><code>tcp.flags == 0x002</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div>
+<p class="note">BPF:</p><div class="cmd"><code>ip[0] &amp; 0x0f &gt; 5</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><div class="cmd"><code>tcp[13] = 0x02</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div>
+</article>
+<article class="card entry" id="tcp-handshake">
+<h3>TCP handshake and sequence numbers</h3>
+<p>A TCP connection begins with a SYN carrying the client&#x27;s initial sequence number (ISN). The server answers with a SYN-ACK, which sets its own ISN and acknowledges the client&#x27;s ISN plus one. The client&#x27;s final ACK acknowledges the server&#x27;s ISN plus one. Each side consumes one sequence number for the SYN itself, which is why the acknowledgment values look off by one.</p>
+<p>Wireshark displays relative sequence and acknowledgment numbers by default. Turn that off under Preferences, Protocols, TCP, when you need raw values for matching against another tool or a hex dump. Relative values make stream analysis readable, but they hide the actual ISN, which can matter when you are comparing against a known OS or tool fingerprint.</p>
+<p class="note">Look for:</p><ul class="look"><li>SYN with options that differ from the host&#x27;s normal profile</li><li>SYN-ACK with no matching SYN</li><li>ACK-only handshake completion missing, which points to a half-open or spoofed flow</li></ul>
+<p class="note">Display filters:</p><div class="cmd"><code>tcp.stream eq 0</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><div class="cmd"><code>tcp.flags.syn == 1</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div>
+</article>
+<article class="card entry" id="tcp-teardown">
+<h3>Teardown styles: FIN, RST, and the half-close</h3>
+<p>A graceful close sends FIN from each side, and each FIN is acknowledged. A side can half-close by sending FIN while still receiving data. An abortive close sends RST, which discards state immediately and gives no guarantee that buffered data arrived.</p>
+<p>The teardown style is evidence. A stream that ends in RST from the server right after a long idle period often means a firewall or load balancer timed out the session. A client sending RST after a response it fully received can indicate a tool that does not want to keep the session.</p>
+<p class="note">Look for:</p><ul class="look"><li>RST from a device that is not the server</li><li>FIN without ACK before data is complete</li><li>Streams that never close and age out in Zeek as S1 (established, never closed) or OTH (seen mid-stream, no SYN)</li></ul>
+<p class="note">Display filters:</p><div class="cmd"><code>tcp.flags.fin == 1</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><div class="cmd"><code>tcp.flags.reset == 1</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div>
+</article>
+<article class="card entry" id="passive-fingerprinting">
+<h3>Passive OS and tool fingerprinting</h3>
+<p>Fields that a host sets by default leak its identity: the initial TTL, the TCP window size, the presence and order of TCP options (MSS, window scale, SACK permitted, timestamps), the DF bit, and the IP ID behavior. Common initial TTL values are 64 for many Linux and Unix stacks, 128 for Windows, and 255 for many network devices. The observed TTL is the initial value minus hops traveled, so you infer the initial value by rounding up to the nearest common default.</p>
+<p>Treat fingerprints as hints. TTL and window values are configurable, and NAT, proxies, and load balancers rewrite or replace the values that matter. Corroborate with a second field before writing a conclusion in a report.</p>
+<p class="note">Look for:</p><ul class="look"><li>Option order that differs from the claimed OS</li><li>TTL inconsistent with hop count to a known server</li><li>Window size that matches a scanning tool&#x27;s default</li></ul>
+<p class="note">Display filters:</p><div class="cmd"><code>tcp.options.mss_val</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><div class="cmd"><code>tcp.window_size_value</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div>
+</article>
+<article class="card entry" id="ip-fragmentation">
+<h3>IPv4 fragmentation and reassembly ambiguity</h3>
+<p>Fragment offset is measured in 8-byte units, and the More Fragments flag marks every fragment except the last. A receiver rebuilds the datagram from fragments, but RFC 791 does not define what to do when fragments overlap. Stacks differ: some keep the first data they see for a byte, others keep the last. An IDS that reassembles differently from the target can be shown one payload while the host runs another.</p>
+<p>Analysis: reassemble in Wireshark, then compare the reassembled payload with what each fragment contributes. Watch for tiny first fragments that split a TCP header or a signature across fragment boundaries, and for offset values that imply overlaps with different bytes.</p>
+<p class="note">Look for:</p><ul class="look"><li>Overlapping fragments with conflicting bytes</li><li>First fragment too small to hold the full TCP header</li><li>Fragments that never complete, which can exhaust reassembly buffers</li></ul>
+<p class="note">Display filters:</p><div class="cmd"><code>ip.flags.mf == 1 || ip.frag_offset &gt; 0</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div>
+</article>
+<article class="card entry" id="dns-anatomy">
+<h3>DNS anatomy and tunneling metrics</h3>
+<p>A DNS message has a 12-byte header (ID, flags, four counts), then question, answer, authority, and additional sections. The QR bit distinguishes query from response, and RCODE carries the outcome. Names are sequences of length-prefixed labels, and a label can be up to 63 bytes while a full name can reach 253 characters on the wire.</p>
+<p>Tunneling shows up as a shape, not a single packet. Measure label length, the count of unique subdomains per parent domain, the proportion of TXT or NULL queries, and the entropy of labels. Benign CDN and telemetry domains also produce many unique subdomains, so compare against a baseline for the same parent before acting.</p>
+<p>DNS moves to TCP for truncated responses (TC bit set, often after EDNS0 fallback), zone transfers (AXFR, IXFR), and some tunneling tools. Over TCP every message carries a 2-byte length prefix, so the transaction ID sits at payload bytes 2 and 3 and the flags at bytes 4 and 5. Any byte-offset filter written for UDP is off by two on TCP, and a udp port 53 filter misses this traffic entirely.</p>
+<p class="note">Look for:</p><ul class="look"><li>One parent domain with thousands of unique labels in an hour</li><li>Queries with high character entropy and consistent length</li><li>Responses far larger than the requester&#x27;s typical answer size</li><li>TCP port 53 sessions from a workstation, which rarely needs zone transfers</li></ul>
+<p class="note">Display filters:</p><div class="cmd"><code>dns.qry.type == 16</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><div class="cmd"><code>len(dns.qry.name) &gt; 50</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><div class="cmd"><code>dns.flags.rcode == 3</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><div class="cmd"><code>tcp.port == 53 &amp;&amp; dns</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div>
+<p class="note">BPF:</p><div class="cmd"><code>tcp port 53 and tcp[((tcp[12] &amp; 0xf0) &gt;&gt; 2) + 4] &amp; 0x80 = 0</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div>
+</article>
+<article class="card entry" id="tls-visibility">
+<h3>What TLS exposes on the wire</h3>
+<p>In TLS 1.2 the server certificate travels in cleartext, so its subject, issuer, and validity dates are visible to a passive observer. In TLS 1.3 the Certificate message is encrypted after ServerHello, which removes that visibility; only the ClientHello and ServerHello remain readable, along with the negotiated cipher and key share.</p>
+<p>The ClientHello carries SNI, ALPN values, supported versions, cipher suites, and extensions. Those fields are the basis for JA3 and JA4 fingerprints, which hash client characteristics to cluster software. Encrypted Client Hello hides SNI when both client and server support it, so a session with a blank SNI in an environment that normally shows one deserves a question, not an automatic verdict.</p>
+<p>QUIC (HTTP/3, UDP 443) carries the TLS handshake inside its own packets. Initial packets are protected with keys derived from the connection ID that is visible on the wire, so Wireshark decrypts them and the ClientHello, SNI included, is readable much as it is in TCP TLS. Everything after the handshake is opaque. UDP 443 traffic that Wireshark does not decode as QUIC is worth a second look. ECH shows up as extension type 65037 (0xfe0d) in the ClientHello; the outer SNI then names the client-facing server, not the real destination.</p>
+<p class="note">Look for:</p><ul class="look"><li>SNI absent or mismatched with the certificate name</li><li>Unusual cipher suites offered by a client with an unexpected user agent</li><li>Self-signed or very recently issued certificates on TLS 1.2 sessions</li></ul>
+<p class="note">Display filters:</p><div class="cmd"><code>tls.handshake.type == 1</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><div class="cmd"><code>tls.handshake.type == 2</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><div class="cmd"><code>tls.handshake.type == 11</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><div class="cmd"><code>quic &amp;&amp; tls.handshake.type == 1</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><div class="cmd"><code>tls.handshake.extension.type == 65037</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div>
+</article>
+<article class="card entry" id="http-evasion">
+<h3>HTTP encoding, chunking, and visibility</h3>
+<p>HTTP bodies may be chunked (Transfer-Encoding: chunked) and compressed (Content-Encoding). A signature that matches the raw bytes can miss the same content after compression or chunk boundaries split a keyword. URL encoding and mixed case in paths create the same problem at the request-line level.</p>
+<p>In Wireshark, Follow HTTP Stream shows the decoded view, while frame searches show raw bytes. Compare both before concluding a payload is absent.</p>
+<p class="note">Look for:</p><ul class="look"><li>Chunk sizes that split a known keyword</li><li>Gzip bodies on endpoints that normally return plain text</li><li>Repeated percent-encoded path segments</li></ul>
+<p class="note">Display filters:</p><div class="cmd"><code>http.request.uri contains &quot;%&quot;</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><div class="cmd"><code>http.content_encoding</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><div class="cmd"><code>http.transfer_encoding == &quot;chunked&quot;</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div>
+</article>
+<article class="card entry" id="beaconing-math">
+<h3>Timing analysis for beacons</h3>
+<p>Beacons are periodic by design, but operators add jitter. Export epoch timestamps for one source-destination pair, compute the deltas between consecutive connections, and report the mean, median, standard deviation, and the coefficient of variation (standard deviation divided by mean). A low coefficient across many intervals is a strong structural signal, while a high value does not rule out a beacon that uses large jitter.</p>
+<p>Ignore the first and last few intervals if the capture cuts off mid-session. Confirm the clock source of the sensor, because a skewed clock produces apparent regularity or irregularity that is an artifact.</p>
+<p class="note">Look for:</p><ul class="look"><li>Coefficient of variation below about 0.1 across 30 or more intervals</li><li>Consistent payload size even when intervals vary</li><li>Connections clustered around a fixed minute mark</li></ul>
+<p class="note">Display filters:</p><div class="cmd"><code>frame.time_delta_displayed</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div>
+</article>
+<article class="card entry" id="evidence-handling">
+<h3>Evidence handling and capture integrity</h3>
+<p>Hash every capture on receipt with SHA-256 and record the hash in your notes before analysis. Work on a copy. Record the capture interface, the sensor location relative to the traffic, the snap length, and any drops reported by the capture tool, since truncated payloads and missing packets change which conclusions are defensible.</p>
+<p>Report times in UTC and state the timezone used for any local display. Note whether timestamps came from the capture host or from an external source, and whether the sensor was synchronized.</p>
+<p class="note">Look for:</p><ul class="look"><li>Snap length smaller than the protocol headers you need</li><li>Dropped packet counts reported by the capture tool</li><li>Timestamps that jump backward inside a single capture</li></ul>
+</article>
+<article class="card entry" id="bpf-pitfalls">
+<h3>BPF pitfalls: ECN bits, VLAN tags, and offset math</h3>
+<p>Exact flag matches break on ECN. A SYN from a stack negotiating ECN sets ECE and CWR as well, so the flags byte is 0xc2 and tcp[tcpflags] == tcp-syn does not match it. Mask the bits you care about instead: tcp[tcpflags] &amp; (tcp-syn|tcp-ack) == tcp-syn matches every connection attempt whatever else is set.</p>
+<p>VLAN tags move every offset by 4 bytes. On a trunk or a SPAN port that keeps 802.1Q tags, ip[8] and tcp[13] read the wrong bytes unless the expression includes the vlan keyword, which shifts all later offsets. Because the shift persists for the rest of the expression, write the untagged test first: tcp port 80 or (vlan and tcp port 80).</p>
+<p>Payload offsets must add the TCP header length. (tcp[12] &amp; 0xf0) &gt;&gt; 2 is the header length in bytes and is identical to (tcp[12] &gt;&gt; 4) * 4. A fixed offset of 20 fails on every SYN and on most data packets that carry timestamps. Protocols with their own framing move the target again: SMB over port 445 has a 4-byte NetBIOS session header, so the SMB magic sits at payload offset 4.</p>
+<p>Test with != 0 only when any bit qualifies. tcp[tcpflags] &amp; (tcp-fin|tcp-push|tcp-urg) != 0 matches every packet with any of those bits, which is most of a capture. Use == with the same mask when all bits must be present.</p>
+<p class="note">Look for:</p><ul class="look"><li>Hunts that return far fewer SYNs than the conversation count suggests (ECN miss)</li><li>Filters that work in a lab and return nothing on a trunk port (VLAN miss)</li><li>Payload matches that only ever hit packets without TCP options</li></ul>
+<p class="note">Display filters:</p><div class="cmd"><code>tcp.flags.syn == 1 &amp;&amp; tcp.flags.ece == 1 &amp;&amp; tcp.flags.cwr == 1</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div>
+<p class="note">BPF:</p><div class="cmd"><code>tcp[tcpflags] &amp; (tcp-syn|tcp-ack) == tcp-syn</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><div class="cmd"><code>tcp port 80 or (vlan and tcp port 80)</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div>
+</article>
+<article class="card entry" id="ipv6-basics">
+<h3>IPv6 on the wire and in BPF</h3>
+<p>The IPv6 header is a fixed 40 bytes with no header length field and no checksum. Next header (byte 6) names what follows, and hop limit (byte 7) replaces TTL with the same default values. Fragmentation and options move into extension headers, each with its own next-header field, so the upper-layer protocol can sit at a variable offset.</p>
+<p>In BPF, ip matches IPv4 only, and so do bare offset expressions such as tcp[tcpflags] or udp[10]. A SYN filter written for IPv4 silently misses every IPv6 connection, and libpcap rejects ip6 and tcp[...] outright as matching nothing. To test TCP fields over IPv6, read them through ip6[] at 40 plus the TCP offset: ip6[6] = 6 and ip6[53] &amp; 0x12 = 0x02 is a SYN without ACK. That only works when TCP directly follows the 40-byte header. With extension headers in the way, fixed offsets and plain tcp both miss the packet; ip6 protochain 6 walks the chain and still finds it, but cannot be combined with offset tests. Use protochain on saved captures: it compiles to a loop with backward jumps that the Linux kernel&#x27;s classic BPF loader rejects, so on a live interface tcpdump warns &quot;Kernel filter failed&quot; and falls back to filtering in userspace, where packets can drop under load. For high-rate live capture stay with ip6[6] = 6 or tcp and hunt the extension-header cases afterward from the saved file.</p>
+<p>ICMPv6 carries functions that IPv4 splits across protocols. Neighbor solicitation and advertisement (types 135 and 136) replace ARP, and router advertisements (type 134) hand out gateways and prefixes. A rogue router advertisement is the IPv6 equivalent of a rogue DHCP server, and it works on networks that never deliberately deployed IPv6.</p>
+<p class="note">Look for:</p><ul class="look"><li>Router advertisements from a host that is not a router</li><li>Neighbor advertisements claiming a gateway address with a new MAC</li><li>IPv6 traffic on a network documented as IPv4-only</li><li>Extension headers on ordinary traffic, which can be used to slip past filters that do not walk the chain</li><li>&quot;Kernel filter failed&quot; in tcpdump output on a live interface, which means the filter is running in userspace</li></ul>
+<p class="note">Display filters:</p><div class="cmd"><code>icmpv6.type == 134</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><div class="cmd"><code>icmpv6.type == 135 || icmpv6.type == 136</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div>
+<p class="note">BPF:</p><div class="cmd"><code>ip6[6] = 6 and ip6[53] &amp; 0x12 = 0x02</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><div class="cmd"><code>ip6 protochain 6</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div>
+</article>
+<!-- /build:concepts --></div></section>
+  <section id="wireshark"><h2>Wireshark display filters</h2><p class="note">Field names are case-sensitive. Verify any name with the filter autocomplete or <code>tshark -G fields</code>.</p><div id="wireshark-body"><!-- build:wireshark -->
+<h3>Stream and noise</h3>
+<table><thead><tr><th>Goal</th><th>Filter</th><th>Note</th></tr></thead><tbody>
+<tr class="entry"><td>Isolate one TCP conversation</td><td><div class="cmd"><code>tcp.stream eq 5</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Find the stream index on any packet, then pivot. Works for UDP with udp.stream in Wireshark 4.x.</td></tr>
+<tr class="entry"><td>Strip background protocols</td><td><div class="cmd"><code>!(arp or icmp or dns or mdns or llmnr or nbns)</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Use before scanning for unexpected application traffic.</td></tr>
+<tr class="entry"><td>Packets with a specific IP in either direction</td><td><div class="cmd"><code>ip.addr == 10.1.1.5</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>ip.addr matches source or destination. Use ip.src and ip.dst to separate direction.</td></tr>
+<tr class="entry"><td>Frames larger than a threshold</td><td><div class="cmd"><code>frame.len &gt; 1000</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Starting point for exfiltration review; pair with conversation statistics.</td></tr>
+</tbody></table>
+<h3>TCP</h3>
+<table><thead><tr><th>Goal</th><th>Filter</th><th>Note</th></tr></thead><tbody>
+<tr class="entry"><td>Connection attempts without a reply yet</td><td><div class="cmd"><code>tcp.flags.syn == 1 &amp;&amp; tcp.flags.ack == 0</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Includes both scan probes and legitimate new connections. Count distinct destination ports to separate them. Unlike the exact BPF match, this form still catches ECN-setup SYNs.</td></tr>
+<tr class="entry"><td>SYN-ACK responses (open ports)</td><td><div class="cmd"><code>tcp.flags.syn == 1 &amp;&amp; tcp.flags.ack == 1</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>A response from the target to a probe. Compare against the SYN list to see which ports answered.</td></tr>
+<tr class="entry"><td>NULL scan (no flags)</td><td><div class="cmd"><code>tcp.flags == 0x000</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Probes with no flags set. Hosts following RFC 793 answer closed ports with RST.</td></tr>
+<tr class="entry"><td>Xmas scan (FIN, PSH, URG)</td><td><div class="cmd"><code>tcp.flags.fin == 1 &amp;&amp; tcp.flags.push == 1 &amp;&amp; tcp.flags.urg == 1</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Stealth probe pattern. Same RFC 793 response logic as NULL.</td></tr>
+<tr class="entry"><td>Resets</td><td><div class="cmd"><code>tcp.flags.reset == 1</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Closed ports, aborted connections, and inline filtering devices all produce RST. Check the source to tell them apart.</td></tr>
+<tr class="entry"><td>Retransmissions</td><td><div class="cmd"><code>tcp.analysis.retransmission</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Packet loss, asymmetric path, or a device dropping traffic. A storm to one host is a symptom, not a verdict.</td></tr>
+<tr class="entry"><td>All expert-flagged TCP anomalies</td><td><div class="cmd"><code>tcp.analysis.flags</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Includes retransmissions, duplicate ACKs, out-of-order segments, and zero windows. Start here on any unknown capture.</td></tr>
+<tr class="entry"><td>Zero window (receiver back-pressure)</td><td><div class="cmd"><code>tcp.analysis.zero_window</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>The receiver advertised a window of zero. Persistent zero windows suggest a stalled application or a slowloris-style hold.</td></tr>
+<tr class="entry"><td>Overlapping TCP segments (broad)</td><td><div class="cmd"><code>tcp.segment.overlap</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Flags a segment that re-sends bytes already received while also carrying new data, whether the repeated bytes match or not. A retransmit that falls entirely inside received data is tagged as a retransmission instead. Use the conflict filter below for the evasion signal.</td></tr>
+<tr class="entry"><td>Overlapping segments with different bytes</td><td><div class="cmd"><code>tcp.segment.overlap.conflict</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Overlap where the bytes disagree. This is the reassembly-ambiguity evasion signature: different stacks keep different copies.</td></tr>
+<tr class="entry"><td>Duplicate ACKs</td><td><div class="cmd"><code>tcp.analysis.duplicate_ack</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Three duplicate ACKs trigger fast retransmit. Common when a single segment is lost.</td></tr>
+<tr class="entry"><td>ECN-setup SYN</td><td><div class="cmd"><code>tcp.flags.syn == 1 &amp;&amp; tcp.flags.ece == 1 &amp;&amp; tcp.flags.cwr == 1</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Legitimate ECN negotiation. Listed because exact flag matching in BPF misses these packets.</td></tr>
+<tr class="entry"><td>Segments carrying data</td><td><div class="cmd"><code>tcp.len &gt; 0</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Every data-bearing segment regardless of PSH. The display-filter equivalent of the BPF payload-length formula.</td></tr>
+</tbody></table>
+<h3>IP</h3>
+<table><thead><tr><th>Goal</th><th>Filter</th><th>Note</th></tr></thead><tbody>
+<tr class="entry"><td>Fragmented IPv4 traffic</td><td><div class="cmd"><code>ip.flags.mf == 1 || ip.frag_offset &gt; 0</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Any fragment. Legitimate fragmentation is rare on modern networks, so treat a cluster as worth explaining.</td></tr>
+<tr class="entry"><td>Low TTL</td><td><div class="cmd"><code>ip.ttl &lt; 10</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Matches the BPF entry ip[8] &lt; 10. Raise the threshold to fit your sensor&#x27;s hop distance; traceroute and TTL-limited evasion probes land here.</td></tr>
+<tr class="entry"><td>Packets with IP options</td><td><div class="cmd"><code>ip.opt.type</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>IP options are rare in normal traffic. Record-route and source-route options are high-signal.</td></tr>
+<tr class="entry"><td>802.1Q tagged frames</td><td><div class="cmd"><code>vlan.id == 100</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Wireshark decodes the tag for you. BPF does not, which is why the vlan keyword matters at capture time.</td></tr>
+</tbody></table>
+<h3>UDP and DNS</h3>
+<table><thead><tr><th>Goal</th><th>Filter</th><th>Note</th></tr></thead><tbody>
+<tr class="entry"><td>DNS queries for a name</td><td><div class="cmd"><code>dns.qry.name contains &quot;example&quot;</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Substring match. Use dns.qry.name == for an exact match.</td></tr>
+<tr class="entry"><td>NXDOMAIN responses</td><td><div class="cmd"><code>dns.flags.rcode == 3</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Bursts of NXDOMAIN from one client suggest DGA activity or a misconfigured search suffix.</td></tr>
+<tr class="entry"><td>TXT queries (tunneling candidate)</td><td><div class="cmd"><code>dns.qry.type == 16</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Legitimate TXT use exists (SPF, DKIM, verification). Volume and destination domain matter more than the type alone.</td></tr>
+<tr class="entry"><td>Long query names</td><td><div class="cmd"><code>len(dns.qry.name) &gt; 50</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Encoded payloads in subdomain labels push names long. Check label count and randomness too.</td></tr>
+<tr class="entry"><td>DNS responses carrying answers</td><td><div class="cmd"><code>dns.flags.response == 1 &amp;&amp; dns.count.answers &gt; 0</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Use with dns.resp.name to build a resolution map for a host.</td></tr>
+<tr class="entry"><td>DNS over TCP</td><td><div class="cmd"><code>tcp.port == 53 &amp;&amp; dns</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Truncated responses retried over TCP, zone transfers, and some tunnels.</td></tr>
+<tr class="entry"><td>Zone transfer requests</td><td><div class="cmd"><code>dns.qry.type == 252 || dns.qry.type == 251</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>252 AXFR, 251 IXFR. From anything other than a secondary name server, this is reconnaissance.</td></tr>
+</tbody></table>
+<h3>HTTP</h3>
+<table><thead><tr><th>Goal</th><th>Filter</th><th>Note</th></tr></thead><tbody>
+<tr class="entry"><td>HTTP POST requests</td><td><div class="cmd"><code>http.request.method == &quot;POST&quot;</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Upload or form submission. Inspect the body for credentials or staged data.</td></tr>
+<tr class="entry"><td>HTTP errors</td><td><div class="cmd"><code>http.response.code &gt;= 400</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Scanning and fuzzing generate 404 bursts. Look at the URIs requested, not just the count.</td></tr>
+<tr class="entry"><td>Requests by host header</td><td><div class="cmd"><code>http.host contains &quot;example&quot;</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Host header reveals the virtual host and can differ from the IP-based destination.</td></tr>
+<tr class="entry"><td>Basic authentication in cleartext</td><td><div class="cmd"><code>http.authbasic</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Base64 is encoding, not encryption. Decode the value to read the credential.</td></tr>
+<tr class="entry"><td>Raw byte search in any protocol</td><td><div class="cmd"><code>frame contains &quot;cmd.exe&quot;</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><div class="cmd"><code>frame matches &quot;(?i)powershell&quot;</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Searches the whole frame, including headers. Case-insensitive regex uses (?i).</td></tr>
+</tbody></table>
+<h3>TLS</h3>
+<table><thead><tr><th>Goal</th><th>Filter</th><th>Note</th></tr></thead><tbody>
+<tr class="entry"><td>TLS ClientHello messages</td><td><div class="cmd"><code>tls.handshake.type == 1</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>The client hello is plaintext. Use it for SNI, ALPN, cipher, and extension review.</td></tr>
+<tr class="entry"><td>SNI contains a string</td><td><div class="cmd"><code>tls.handshake.extensions_server_name contains &quot;example&quot;</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>SNI is cleartext in TLS 1.2 and 1.3 unless Encrypted Client Hello is in use.</td></tr>
+<tr class="entry"><td>Certificates in transit</td><td><div class="cmd"><code>tls.handshake.type == 11</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Visible in TLS 1.2. TLS 1.3 encrypts the Certificate message, so this returns nothing for 1.3 sessions.</td></tr>
+<tr class="entry"><td>Alerts</td><td><div class="cmd"><code>tls.alert_message</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Alerts such as unknown_ca or bad_certificate explain failed handshakes.</td></tr>
+<tr class="entry"><td>ClientHello without SNI</td><td><div class="cmd"><code>tls.handshake.type == 1 &amp;&amp; !tls.handshake.extensions_server_name</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Normal for some IP-literal clients and ECH-hidden names; unusual for a browser to a named site. Pair with the ECH filter before drawing conclusions.</td></tr>
+<tr class="entry"><td>Encrypted Client Hello offered</td><td><div class="cmd"><code>tls.handshake.extension.type == 65037</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Extension 0xfe0d. The visible SNI is the outer, client-facing name, not the real destination.</td></tr>
+<tr class="entry"><td>QUIC traffic</td><td><div class="cmd"><code>quic</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>HTTP/3 and other QUIC over UDP, usually port 443.</td></tr>
+<tr class="entry"><td>QUIC ClientHello (SNI readable)</td><td><div class="cmd"><code>quic &amp;&amp; tls.handshake.type == 1</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Wireshark decrypts QUIC Initial packets, so SNI and ALPN are visible as in TCP TLS.</td></tr>
+<tr class="entry"><td>UDP 443 not decoded as QUIC</td><td><div class="cmd"><code>udp.port == 443 &amp;&amp; !quic</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Opaque UDP on the HTTPS port. Could be another protocol, a tunnel, or QUIC Wireshark could not parse.</td></tr>
+</tbody></table>
+<h3>ICMP</h3>
+<table><thead><tr><th>Goal</th><th>Filter</th><th>Note</th></tr></thead><tbody>
+<tr class="entry"><td>ICMP echo requests</td><td><div class="cmd"><code>icmp.type == 8</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Reachability probes or ICMP tunneling. Compare payload sizes across packets.</td></tr>
+<tr class="entry"><td>Destination unreachable</td><td><div class="cmd"><code>icmp.type == 3</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Contains the original IP header inside the payload. Expand it to see the probed flow.</td></tr>
+</tbody></table>
+<h3>ARP</h3>
+<table><thead><tr><th>Goal</th><th>Filter</th><th>Note</th></tr></thead><tbody>
+<tr class="entry"><td>ARP replies</td><td><div class="cmd"><code>arp.opcode == 2</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Unsolicited replies are the core of ARP spoofing detection.</td></tr>
+<tr class="entry"><td>Gratuitous ARP</td><td><div class="cmd"><code>arp.isgratuitous == 1</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Legitimate on failover and address changes. Suspicious when a gateway address claims a new MAC.</td></tr>
+<tr class="entry"><td>Duplicate address detected</td><td><div class="cmd"><code>arp.duplicate-address-detected</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Wireshark flags IP addresses seen with more than one MAC.</td></tr>
+</tbody></table>
+<h3>DHCP</h3>
+<table><thead><tr><th>Goal</th><th>Filter</th><th>Note</th></tr></thead><tbody>
+<tr class="entry"><td>DHCP ACK messages</td><td><div class="cmd"><code>dhcp.option.dhcp == 5</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Confirms a lease. Compare the server identifier across ACKs.</td></tr>
+<tr class="entry"><td>DHCP OFFER messages</td><td><div class="cmd"><code>dhcp.option.dhcp == 2</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Multiple OFFERs with different server identifiers point to a rogue DHCP server.</td></tr>
+</tbody></table>
+<h3>Identity and file sharing</h3>
+<table><thead><tr><th>Goal</th><th>Filter</th><th>Note</th></tr></thead><tbody>
+<tr class="entry"><td>Kerberos AS-REQ and TGS-REQ</td><td><div class="cmd"><code>kerberos.msg_type == 10</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><div class="cmd"><code>kerberos.msg_type == 12</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Authentication and service ticket requests. Look at requested encryption types for downgrade or roasting activity.</td></tr>
+<tr class="entry"><td>SMB2 CREATE requests</td><td><div class="cmd"><code>smb2.cmd == 5</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>File open or create operations. Pair with the file name field to see what was touched.</td></tr>
+<tr class="entry"><td>Cleartext FTP passwords</td><td><div class="cmd"><code>ftp.request.command == &quot;PASS&quot;</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>FTP sends credentials without encryption.</td></tr>
+</tbody></table>
+<h3>IPv6</h3>
+<table><thead><tr><th>Goal</th><th>Filter</th><th>Note</th></tr></thead><tbody>
+<tr class="entry"><td>All IPv6</td><td><div class="cmd"><code>ipv6</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Check for it even on networks described as IPv4-only.</td></tr>
+<tr class="entry"><td>Low hop limit</td><td><div class="cmd"><code>ipv6.hlim &lt; 10</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Hop limit is the IPv6 TTL.</td></tr>
+<tr class="entry"><td>Router advertisements</td><td><div class="cmd"><code>icmpv6.type == 134</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Confirm the source is a real router. Rogue RAs redirect traffic without any DHCP.</td></tr>
+<tr class="entry"><td>Neighbor discovery</td><td><div class="cmd"><code>icmpv6.type == 135 || icmpv6.type == 136</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>ARP&#x27;s replacement. Look for one address advertised by more than one MAC.</td></tr>
+<tr class="entry"><td>Extension headers present</td><td><div class="cmd"><code>ipv6.nxt == 0 || ipv6.nxt == 43 || ipv6.nxt == 44 || ipv6.nxt == 60</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Hop-by-hop, routing, fragment, destination options. Uncommon on ordinary traffic and useful for evasion.</td></tr>
+</tbody></table>
+<!-- /build:wireshark --></div></section>
+  <section id="bpf"><h2>BPF capture filters</h2><p class="caveat">Capture filters run before anything is written. Use them to limit volume, never to hide evidence you may need.</p><div id="bpf-body"><!-- build:bpf -->
+<h3>Primitives</h3>
+<table><thead><tr><th>Goal</th><th>Filter</th><th>Note</th></tr></thead><tbody>
+<tr class="entry"><td>Host in either direction</td><td><div class="cmd"><code>host 10.1.1.5</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Scope a capture to one suspect or IOC address.</td></tr>
+<tr class="entry"><td>Source host only</td><td><div class="cmd"><code>src host 10.1.1.5</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>One direction. Use for outbound staging or exfil from a known asset.</td></tr>
+<tr class="entry"><td>Destination host only</td><td><div class="cmd"><code>dst host 203.0.113.10</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Catches polling or beaconing to one address without the return noise.</td></tr>
+<tr class="entry"><td>Subnet</td><td><div class="cmd"><code>net 10.0.0.0/8</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Matches source or destination inside the CIDR block.</td></tr>
+<tr class="entry"><td>Port in either direction</td><td><div class="cmd"><code>port 443</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>TCP or UDP. Prefix tcp or udp to restrict the transport.</td></tr>
+<tr class="entry"><td>Port range</td><td><div class="cmd"><code>portrange 4444-4450</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Common default handler ranges and sequential bind shells.</td></tr>
+<tr class="entry"><td>Exclude known-good services</td><td><div class="cmd"><code>not port 22 and not port 80</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Strip the expected so the unexpected stands out.</td></tr>
+<tr class="entry"><td>IP protocol number</td><td><div class="cmd"><code>ip proto 47</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>47 is GRE. Use for tunnels and anything that is not TCP, UDP, or ICMP.</td></tr>
+<tr class="entry"><td>Size thresholds</td><td><div class="cmd"><code>greater 1400</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>greater N means length of at least N bytes, and less N means at most N. &quot;less 60&quot; catches tiny crafted packets.</td></tr>
+<tr class="entry"><td>MAC address</td><td><div class="cmd"><code>ether host 00:11:22:33:44:55</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Track one NIC after an ARP anomaly, independent of the IP it claims.</td></tr>
+<tr class="entry"><td>Ethernet broadcast</td><td><div class="cmd"><code>ether broadcast</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>ARP, DHCP discovery, NetBIOS, and other broadcast chatter.</td></tr>
+<tr class="entry"><td>Excluding SSH inside a subnet</td><td><div class="cmd"><code>net 192.168.0.0/16 and not port 22</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Keeps your own administrative session out of the capture.</td></tr>
+</tbody></table>
+<h3>TCP flags</h3>
+<table><thead><tr><th>Goal</th><th>Filter</th><th>Note</th></tr></thead><tbody>
+<tr class="entry"><td>SYN only (exact match)</td><td><div class="cmd"><code>tcp[tcpflags] == tcp-syn</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Misses ECN-setup SYNs, which also set ECE and CWR (0xc2). Use the masked form below to catch all connection attempts.</td></tr>
+<tr class="entry"><td>SYN without ACK (ECN-safe)</td><td><div class="cmd"><code>tcp[tcpflags] &amp; (tcp-syn|tcp-ack) == tcp-syn</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Masks only SYN and ACK, so ECN, PSH, or other bits do not cause a miss. Prefer this over the exact match.</td></tr>
+<tr class="entry"><td>SYN-ACK (port answered)</td><td><div class="cmd"><code>tcp[tcpflags] &amp; (tcp-syn|tcp-ack) == (tcp-syn|tcp-ack)</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Responses to connection attempts. Compare against the SYN list to map open ports.</td></tr>
+<tr class="entry"><td>ECN-setup SYN</td><td><div class="cmd"><code>tcp[tcpflags] &amp; 0xc2 == 0xc2</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>SYN with ECE and CWR set. Legitimate on modern stacks; listed so you know why the exact SYN match drops them.</td></tr>
+<tr class="entry"><td>NULL (no flags)</td><td><div class="cmd"><code>tcp[tcpflags] == 0</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>No legitimate stack sends this. Stealth scan probe.</td></tr>
+<tr class="entry"><td>FIN only</td><td><div class="cmd"><code>tcp[tcpflags] == tcp-fin</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Bare FIN with no session. FIN scan probe.</td></tr>
+<tr class="entry"><td>Xmas (FIN, PSH, URG all set)</td><td><div class="cmd"><code>tcp[tcpflags] &amp; (tcp-fin|tcp-push|tcp-urg) == (tcp-fin|tcp-push|tcp-urg)</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Requires all three bits. A test with != 0 matches any one of them, which floods you with ordinary FIN and PSH traffic.</td></tr>
+<tr class="entry"><td>SYN and FIN together</td><td><div class="cmd"><code>tcp[tcpflags] &amp; (tcp-syn|tcp-fin) == (tcp-syn|tcp-fin)</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Contradictory combination. Crafted packets or OS fingerprinting probes.</td></tr>
+<tr class="entry"><td>RST set</td><td><div class="cmd"><code>tcp[tcpflags] &amp; tcp-rst != 0</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Closed ports, aborts, and middlebox resets. Group by source to tell them apart.</td></tr>
+<tr class="entry"><td>URG set</td><td><div class="cmd"><code>tcp[13] &amp; 0x20 != 0</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Urgent data is rare in current applications. Same as tcp[tcpflags] &amp; tcp-urg != 0.</td></tr>
+<tr class="entry"><td>PSH and ACK set</td><td><div class="cmd"><code>tcp[tcpflags] &amp; (tcp-push|tcp-ack) == (tcp-push|tcp-ack)</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Quick filter for interactive traffic. Bulk transfers send full-size segments with only ACK and set PSH on the last segment of a buffer, so this misses most data. Use the non-empty payload filter to find every data-carrying segment.</td></tr>
+</tbody></table>
+<h3>IP header</h3>
+<table><thead><tr><th>Goal</th><th>Filter</th><th>Note</th></tr></thead><tbody>
+<tr class="entry"><td>Low TTL</td><td><div class="cmd"><code>ip[8] &lt; 10</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Byte 8 is TTL. Matches the Wireshark entry ip.ttl &lt; 10. Raise the threshold to match your sensor&#x27;s hop distance.</td></tr>
+<tr class="entry"><td>Don&#x27;t Fragment set</td><td><div class="cmd"><code>ip[6] &amp; 0x40 != 0</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>DF is bit 0x40 of byte 6. Normal on most modern traffic; useful when hunting PMTU abuse.</td></tr>
+<tr class="entry"><td>Any fragment</td><td><div class="cmd"><code>ip[6:2] &amp; 0x1fff != 0 or ip[6] &amp; 0x20 != 0</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Non-zero offset or More Fragments set. Catches the first fragment too.</td></tr>
+<tr class="entry"><td>Non-first fragment</td><td><div class="cmd"><code>ip[6:2] &amp; 0x1fff != 0</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Lower 13 bits of bytes 6 and 7 hold the offset in 8-byte units.</td></tr>
+<tr class="entry"><td>IP options present</td><td><div class="cmd"><code>ip[0] &amp; 0x0f &gt; 5</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Low nibble of byte 0 is IHL in 32-bit words. Above 5 means options follow.</td></tr>
+<tr class="entry"><td>Protocol field</td><td><div class="cmd"><code>ip[9] = 6</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Byte 9: 1 ICMP, 6 TCP, 17 UDP, 47 GRE, 50 ESP.</td></tr>
+<tr class="entry"><td>Non-zero ToS/DSCP</td><td><div class="cmd"><code>ip[1] != 0</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Rare in ordinary enterprise flows. Also covers ECN bits, so expect some legitimate hits.</td></tr>
+<tr class="entry"><td>IP ID of zero</td><td><div class="cmd"><code>ip[4:2] = 0</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Common with DF set on Linux. Combine with other fields before drawing conclusions.</td></tr>
+</tbody></table>
+<h3>TCP and UDP header</h3>
+<table><thead><tr><th>Goal</th><th>Filter</th><th>Note</th></tr></thead><tbody>
+<tr class="entry"><td>Zero receive window</td><td><div class="cmd"><code>tcp[14:2] = 0</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Bytes 14 and 15 are the window. Stalled receiver or a deliberate hold.</td></tr>
+<tr class="entry"><td>TCP options present</td><td><div class="cmd"><code>tcp[12] &amp; 0xf0 &gt; 0x50</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Data offset above 5 words means options follow. Every normal SYN has them.</td></tr>
+<tr class="entry"><td>Urgent pointer non-zero</td><td><div class="cmd"><code>tcp[18:2] != 0</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Bytes 18 and 19. Should be zero unless URG is set.</td></tr>
+<tr class="entry"><td>Malformed UDP length</td><td><div class="cmd"><code>udp[4:2] &lt; 8</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Bytes 4 and 5 are the UDP length including the 8-byte header. Below 8 cannot be valid.</td></tr>
+</tbody></table>
+<h3>Payload offsets</h3>
+<table><thead><tr><th>Goal</th><th>Filter</th><th>Note</th></tr></thead><tbody>
+<tr class="entry"><td>HTTP GET at payload start</td><td><div class="cmd"><code>tcp[((tcp[12] &amp; 0xf0) &gt;&gt; 2):4] = 0x47455420</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>&quot;GET &quot; on any port. The data-offset term skips TCP options. tcp[((tcp[12]&gt;&gt;4)*4):4] is the equivalent unmasked form.</td></tr>
+<tr class="entry"><td>Any non-empty TCP payload</td><td><div class="cmd"><code>ip[2:2] - ((ip[0] &amp; 0x0f) &lt;&lt; 2) - ((tcp[12] &amp; 0xf0) &gt;&gt; 2) != 0</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>IP total length minus IP header length minus TCP header length is the payload length. Catches data segments whether or not PSH is set, and ignores Ethernet padding. IPv4 only.</td></tr>
+<tr class="entry"><td>HTTP POST at payload start</td><td><div class="cmd"><code>tcp[((tcp[12] &amp; 0xf0) &gt;&gt; 2):4] = 0x504f5354</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>&quot;POST&quot; on any port, including C2 over 8080 or 8443.</td></tr>
+<tr class="entry"><td>HTTP response</td><td><div class="cmd"><code>tcp[((tcp[12] &amp; 0xf0) &gt;&gt; 2):4] = 0x48545450</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>&quot;HTTP&quot; at the start of a server response.</td></tr>
+<tr class="entry"><td>SSH banner</td><td><div class="cmd"><code>tcp[((tcp[12] &amp; 0xf0) &gt;&gt; 2):4] = 0x5353482d</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>&quot;SSH-&quot; on any port. Finds SSH on non-standard ports and tunnels.</td></tr>
+<tr class="entry"><td>TLS handshake record</td><td><div class="cmd"><code>tcp[((tcp[12] &amp; 0xf0) &gt;&gt; 2)] = 0x16</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Content type 0x16. Byte 0 of the TLS record.</td></tr>
+<tr class="entry"><td>TLS ClientHello</td><td><div class="cmd"><code>tcp[((tcp[12] &amp; 0xf0) &gt;&gt; 2)] = 0x16 and tcp[((tcp[12] &amp; 0xf0) &gt;&gt; 2) + 5] = 0x01</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Record type 0x16, then handshake type 1 at record byte 5. Assumes the hello starts the segment.</td></tr>
+<tr class="entry"><td>TLS alert record</td><td><div class="cmd"><code>tcp[((tcp[12] &amp; 0xf0) &gt;&gt; 2)] = 0x15</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Bursts mean repeated failed handshakes or certificate rejection.</td></tr>
+<tr class="entry"><td>SMBv1 over port 445</td><td><div class="cmd"><code>tcp port 445 and tcp[((tcp[12] &amp; 0xf0) &gt;&gt; 2) + 4:4] = 0xff534d42</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>SMB on 445 carries a 4-byte NetBIOS session header first, so the magic sits at payload offset 4, not 0.</td></tr>
+<tr class="entry"><td>SMB2 or SMB3 over port 445</td><td><div class="cmd"><code>tcp port 445 and tcp[((tcp[12] &amp; 0xf0) &gt;&gt; 2) + 4:4] = 0xfe534d42</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>SMB2 and SMB3 use 0xFE instead of 0xFF before the ASCII SMB.</td></tr>
+</tbody></table>
+<h3>DNS and other UDP</h3>
+<table><thead><tr><th>Goal</th><th>Filter</th><th>Note</th></tr></thead><tbody>
+<tr class="entry"><td>DNS queries only</td><td><div class="cmd"><code>udp port 53 and udp[10] &amp; 0x80 = 0</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Byte 10 of the UDP header region is the first DNS flags byte (offset 8 header + 2 ID). QR bit 0 is a query.</td></tr>
+<tr class="entry"><td>DNS responses only</td><td><div class="cmd"><code>udp port 53 and udp[10] &amp; 0x80 != 0</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>QR bit set.</td></tr>
+<tr class="entry"><td>NXDOMAIN responses</td><td><div class="cmd"><code>udp port 53 and udp[11] &amp; 0x0f = 3</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Low nibble of the second flags byte is RCODE.</td></tr>
+<tr class="entry"><td>DNS over TCP: queries</td><td><div class="cmd"><code>tcp port 53 and tcp[((tcp[12] &amp; 0xf0) &gt;&gt; 2) + 4] &amp; 0x80 = 0</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>TCP DNS prepends a 2-byte length, so flags move from payload byte 2 to byte 4. Assumes the message starts the segment.</td></tr>
+<tr class="entry"><td>DNS over TCP: responses</td><td><div class="cmd"><code>tcp port 53 and tcp[((tcp[12] &amp; 0xf0) &gt;&gt; 2) + 4] &amp; 0x80 != 0</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Zone transfers and truncated-then-retried answers arrive here. A udp port 53 filter never sees them.</td></tr>
+<tr class="entry"><td>Large outbound DNS from inside</td><td><div class="cmd"><code>udp port 53 and greater 120 and src net 10.0.0.0/8</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Encoded subdomains push queries long. Tune the size to your baseline.</td></tr>
+<tr class="entry"><td>LLMNR responses</td><td><div class="cmd"><code>udp port 5355 and udp[10] &amp; 0x80 != 0</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Any response to a link-local name query is a poisoning candidate. Check who answered.</td></tr>
+<tr class="entry"><td>NBNS and LLMNR traffic</td><td><div class="cmd"><code>udp port 137 or udp port 5355</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Broadcast name resolution used by Responder-style attacks.</td></tr>
+<tr class="entry"><td>BOOTP/DHCP server replies</td><td><div class="cmd"><code>udp port 67 and udp[8] = 2</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>BOOTP op 2 covers both OFFER and ACK. Count distinct sources: more than one server is a rogue DHCP lead.</td></tr>
+</tbody></table>
+<h3>ICMP and ARP</h3>
+<table><thead><tr><th>Goal</th><th>Filter</th><th>Note</th></tr></thead><tbody>
+<tr class="entry"><td>ICMP echo requests</td><td><div class="cmd"><code>icmp[icmptype] == icmp-echo</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Use icmp-echoreply for replies.</td></tr>
+<tr class="entry"><td>Oversized echo requests</td><td><div class="cmd"><code>icmp[icmptype] == icmp-echo and greater 200</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Default pings are small. Large or repeating payloads suggest ICMP tunneling.</td></tr>
+<tr class="entry"><td>Destination unreachable</td><td><div class="cmd"><code>icmp[icmptype] == icmp-unreach</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Carries the original header, which shows what was probed.</td></tr>
+<tr class="entry"><td>Time exceeded</td><td><div class="cmd"><code>icmp[icmptype] == icmp-timxceed</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Traceroute and TTL-limited probing.</td></tr>
+<tr class="entry"><td>ARP replies</td><td><div class="cmd"><code>arp[6:2] = 2</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Opcode at ARP bytes 6 and 7. Unsolicited replies are the spoofing signal.</td></tr>
+</tbody></table>
+<h3>Services</h3>
+<table><thead><tr><th>Goal</th><th>Filter</th><th>Note</th></tr></thead><tbody>
+<tr class="entry"><td>Kerberos</td><td><div class="cmd"><code>port 88</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Pair with size: tcp port 88 and greater 800 isolates large TGS-REP tickets during roasting bursts.</td></tr>
+<tr class="entry"><td>LDAP and LDAPS</td><td><div class="cmd"><code>port 389 or port 636</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Workstation to domain controller bursts suggest directory enumeration.</td></tr>
+<tr class="entry"><td>East-west SMB</td><td><div class="cmd"><code>tcp port 445 and src net 10.0.0.0/8 and dst net 10.0.0.0/8</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Workstation-to-workstation SMB is a lateral movement lead.</td></tr>
+<tr class="entry"><td>RDP</td><td><div class="cmd"><code>tcp port 3389</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Internal RDP from an unexpected subnet or at odd hours.</td></tr>
+<tr class="entry"><td>WinRM</td><td><div class="cmd"><code>tcp port 5985 or tcp port 5986</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>PowerShell remoting. Compare sources against known admin hosts.</td></tr>
+<tr class="entry"><td>Cleartext login protocols</td><td><div class="cmd"><code>port 21 or port 23 or port 110 or port 143</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>FTP, Telnet, POP3, IMAP. Read with -A for USER and PASS.</td></tr>
+</tbody></table>
+<h3>VLAN tagged traffic</h3>
+<table><thead><tr><th>Goal</th><th>Filter</th><th>Note</th></tr></thead><tbody>
+<tr class="entry"><td>Match inside 802.1Q frames</td><td><div class="cmd"><code>vlan and tcp[tcpflags] &amp; tcp-syn != 0</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>The vlan keyword shifts every later offset by 4 bytes. Without it, ip[] and tcp[] offsets read the wrong bytes on tagged frames.</td></tr>
+<tr class="entry"><td>Tagged and untagged together</td><td><div class="cmd"><code>tcp port 80 or (vlan and tcp port 80)</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Put the untagged test first. After vlan appears, offsets stay shifted for the rest of the expression.</td></tr>
+<tr class="entry"><td>Specific VLAN ID</td><td><div class="cmd"><code>vlan 100</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Matches the tag value. Combine with other primitives after it.</td></tr>
+</tbody></table>
+<h3>IPv6</h3>
+<table><thead><tr><th>Goal</th><th>Filter</th><th>Note</th></tr></thead><tbody>
+<tr class="entry"><td>All IPv6</td><td><div class="cmd"><code>ip6</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>ip, and bare tcp[] or udp[] offsets, match IPv4 only. Hunt both when the network is dual-stack, including networks that never planned IPv6.</td></tr>
+<tr class="entry"><td>Low hop limit</td><td><div class="cmd"><code>ip6[7] &lt; 10</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Byte 7 is hop limit, the IPv6 TTL.</td></tr>
+<tr class="entry"><td>Next header is ICMPv6</td><td><div class="cmd"><code>ip6[6] = 58</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Direct next header only. Use icmp6 to let libpcap decide.</td></tr>
+<tr class="entry"><td>ICMPv6 echo request</td><td><div class="cmd"><code>icmp6 and ip6[40] = 128</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Type is the first byte after the 40-byte header when no extension headers are present.</td></tr>
+<tr class="entry"><td>Router advertisements</td><td><div class="cmd"><code>icmp6 and ip6[40] = 134</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Rogue RAs are the IPv6 version of rogue DHCP.</td></tr>
+<tr class="entry"><td>Neighbor solicitation and advertisement</td><td><div class="cmd"><code>icmp6 and (ip6[40] = 135 or ip6[40] = 136)</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>The IPv6 replacement for ARP. Spoofed advertisements are the ARP-spoofing equivalent.</td></tr>
+<tr class="entry"><td>IPv6 SYN without ACK</td><td><div class="cmd"><code>ip6[6] = 6 and ip6[53] &amp; 0x12 = 0x02</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>tcp[] offsets are IPv4-only in libpcap, and ip6 and tcp[...] is rejected at compile time. Read TCP through ip6[] instead: byte 40 is the start of TCP when next header is 6, so the flags byte is ip6[53]. Misses TCP behind extension headers.</td></tr>
+<tr class="entry"><td>TCP behind extension headers</td><td><div class="cmd"><code>ip6 protochain 6</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Walks the extension header chain. Plain tcp and fixed ip6[] offsets both miss these packets. Offline only: protochain compiles to a BPF loop with backward jumps, which the Linux kernel filter rejects (tcpdump prints &quot;Kernel filter failed: Invalid argument&quot; and filters in userspace, which can drop packets at high rates). For live capture use ip6[6] = 6 or tcp and accept missing TCP behind extension headers.</td></tr>
+</tbody></table>
+<!-- /build:bpf --></div></section>
+  <section id="tshark"><h2>tshark</h2><p class="note">Use <code>-Y</code> for display filters. <code>-R</code> is deprecated. <code>-q</code> with <code>-z</code> suppresses per-packet output.</p><div id="tshark-body"><!-- build:tshark -->
+<h3>Triage</h3>
+<table><thead><tr><th>Goal</th><th>Command</th><th>Note</th></tr></thead><tbody>
+<tr class="entry"><td>Capture metadata</td><td><div class="cmd"><code>capinfos -a -e -u file.pcapng</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Confirm duration, encapsulation, and timestamp precision before analysis.</td></tr>
+<tr class="entry"><td>Protocol hierarchy</td><td><div class="cmd"><code>tshark -r file.pcapng -q -z io,phs</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Surfaces unexpected protocols before reading packets.</td></tr>
+<tr class="entry"><td>IP conversations</td><td><div class="cmd"><code>tshark -r file.pcapng -q -z conv,ip</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Sort the output by bytes to find the heavy talkers.</td></tr>
+<tr class="entry"><td>TCP endpoints</td><td><div class="cmd"><code>tshark -r file.pcapng -q -z endpoints,tcp</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Endpoint totals per host and port.</td></tr>
+<tr class="entry"><td>Expert information</td><td><div class="cmd"><code>tshark -r file.pcapng -q -z expert</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Grouped anomaly summary. Use it to choose where to look.</td></tr>
+</tbody></table>
+<h3>Capture file surgery</h3>
+<table><thead><tr><th>Goal</th><th>Command</th><th>Note</th></tr></thead><tbody>
+<tr class="entry"><td>Keep a frame range</td><td><div class="cmd"><code>editcap -r file.pcapng slice.pcapng 1-500</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>-r keeps the listed frames instead of deleting them. Ranges and single frames can be mixed: 1-500 812 900-950.</td></tr>
+<tr class="entry"><td>Keep a time window (UTC)</td><td><div class="cmd"><code>editcap -A 2026-12-01T14:00:00Z -B 2026-12-01T14:30:00Z file.pcapng window.pcapng</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Use ISO 8601 with Z or epoch seconds. A bare &quot;2026-12-01 14:00:00&quot; is read as the analysis host&#x27;s local time and silently shifts the window.</td></tr>
+<tr class="entry"><td>Remove SPAN or TAP duplicates</td><td><div class="cmd"><code>editcap -d file.pcapng dedup.pcapng</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Drops identical frames within a 5-frame window and reports how many. Use -D N for a wider window. Retransmissions are not identical frames and survive.</td></tr>
+<tr class="entry"><td>Split by packet count</td><td><div class="cmd"><code>editcap -c 100000 file.pcapng part.pcapng</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Writes numbered files of 100,000 packets each for tools that choke on large captures.</td></tr>
+<tr class="entry"><td>Merge captures in time order</td><td><div class="cmd"><code>mergecap -w merged.pcapng tap-a.pcapng tap-b.pcapng</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Interleaves by timestamp, so sensors must be time-synchronized. -a concatenates in argument order instead.</td></tr>
+</tbody></table>
+<h3>Stream and objects</h3>
+<table><thead><tr><th>Goal</th><th>Command</th><th>Note</th></tr></thead><tbody>
+<tr class="entry"><td>Follow a TCP stream as ASCII</td><td><div class="cmd"><code>tshark -r file.pcapng -q -z follow,tcp,ascii,0</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Stream index 0 is the first stream; change the number for others.</td></tr>
+<tr class="entry"><td>Export HTTP objects</td><td><div class="cmd"><code>tshark -r file.pcapng --export-objects http,./objs</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Writes reassembled HTTP bodies to a directory. Hash them before opening.</td></tr>
+</tbody></table>
+<h3>Fields and subsets</h3>
+<table><thead><tr><th>Goal</th><th>Command</th><th>Note</th></tr></thead><tbody>
+<tr class="entry"><td>DNS queries as CSV</td><td><div class="cmd"><code>tshark -r file.pcapng -Y &quot;dns.flags.response == 0&quot; -T fields -e frame.time_epoch -e ip.src -e dns.qry.name -E separator=, -E header=y</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Feed the output to a script for frequency and entropy analysis.</td></tr>
+<tr class="entry"><td>HTTP host and URI pairs</td><td><div class="cmd"><code>tshark -r file.pcapng -Y http.request -T fields -e ip.src -e http.host -e http.request.uri</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Fast view of web destinations and paths.</td></tr>
+<tr class="entry"><td>Write a filtered subset</td><td><div class="cmd"><code>tshark -r file.pcapng -Y &quot;ip.addr == 10.1.1.5&quot; -w subset.pcapng</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Preserves the original timestamps for evidence handling.</td></tr>
+<tr class="entry"><td>Timestamps for beacon analysis</td><td><div class="cmd"><code>tshark -r file.pcapng -Y &quot;ip.dst == 203.0.113.10&quot; -T fields -e frame.time_epoch -e ip.src -E separator=,</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Compute inter-arrival deltas outside Wireshark.</td></tr>
+<tr class="entry"><td>Discover field names</td><td><div class="cmd"><code>tshark -G fields | grep -i &quot;tls.handshake&quot;</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Field names change between releases. Check here before writing a filter.</td></tr>
+</tbody></table>
+<h3>Capture and decryption</h3>
+<table><thead><tr><th>Goal</th><th>Command</th><th>Note</th></tr></thead><tbody>
+<tr class="entry"><td>Ring-buffer capture</td><td><div class="cmd"><code>tshark -i eth0 -f &quot;not port 22&quot; -b filesize:102400 -b files:20 -w cap.pcapng</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>filesize is in kilobytes, so this writes 100 MB files and keeps 20.</td></tr>
+<tr class="entry"><td>Decrypt TLS with a key log</td><td><div class="cmd"><code>tshark -r file.pcapng -o tls.keylog_file:keys.log -Y http2</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Requires the NSS key log written by the client during the session.</td></tr>
+<tr class="entry"><td>Write a client key log</td><td><div class="cmd"><code>SSLKEYLOGFILE=$HOME/keys.log &lt;client&gt;</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Set before the client starts. Browsers and many libraries honor this variable.</td></tr>
+</tbody></table>
+<h3>tcpdump</h3>
+<table><thead><tr><th>Goal</th><th>Command</th><th>Note</th></tr></thead><tbody>
+<tr class="entry"><td>Read a capture with a filter, no name lookups</td><td><div class="cmd"><code>tcpdump -nn -r file.pcapng &#x27;tcp[tcpflags] &amp; (tcp-syn|tcp-ack) == tcp-syn&#x27;</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>-nn prevents DNS and service lookups that leak your investigation and slow output.</td></tr>
+<tr class="entry"><td>Hex and ASCII payload view</td><td><div class="cmd"><code>tcpdump -nn -X -r file.pcapng &#x27;host 10.1.1.5&#x27;</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>-XX adds the link-layer header. -A prints ASCII only.</td></tr>
+<tr class="entry"><td>Show MAC addresses</td><td><div class="cmd"><code>tcpdump -nn -e -r file.pcapng arp</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>-e prints the Ethernet header; needed for ARP and VLAN work.</td></tr>
+<tr class="entry"><td>Absolute timestamps</td><td><div class="cmd"><code>tcpdump -nn -tttt -r file.pcapng</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Readable date and time per line for correlation with logs.</td></tr>
+<tr class="entry"><td>Full-size forensic capture</td><td><div class="cmd"><code>tcpdump -i eth0 -nn -s 0 -U -w hunt.pcap</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>-s 0 uses the maximum snap length; -U flushes each packet so an interrupted capture still has data.</td></tr>
+<tr class="entry"><td>Ring buffer by time</td><td><div class="cmd"><code>tcpdump -i eth0 -nn -s 0 -B 4096 -G 300 -W 288 -w hunt_%Y%m%d_%H%M%S.pcap</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Five-minute files, 288 kept, about 24 hours. -B raises the kernel buffer in KiB to reduce drops.</td></tr>
+<tr class="entry"><td>Pipe live packets into Zeek</td><td><div class="cmd"><code>tcpdump -i eth0 -nn -s 0 -U -w - | zeek -r -</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Zeek writes its logs in the current directory.</td></tr>
+<tr class="entry"><td>Compile a filter without capturing</td><td><div class="cmd"><code>tcpdump -d &#x27;tcp[13] = 0x02&#x27;</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td><td>Prints the BPF program. Use it to check syntax and see how an expression compiles.</td></tr>
+</tbody></table>
+<!-- /build:tshark --></div></section>
+  <section id="headers"><h2>Header and protocol anchors</h2><div id="headers-body"><!-- build:headers -->
+<h3>TCP flags</h3>
+<table><thead><tr><th>Flag</th><th>Bit</th><th>Analysis meaning</th></tr></thead><tbody>
+<tr class="entry"><td>FIN</td><td>0x01</td><td>Sender has finished sending; graceful close</td></tr>
+<tr class="entry"><td>SYN</td><td>0x02</td><td>Synchronize sequence numbers; opens a connection. SYN+ACK is 0x12</td></tr>
+<tr class="entry"><td>RST</td><td>0x04</td><td>Abort, or refused connection. Also used by middleboxes to tear down flows</td></tr>
+<tr class="entry"><td>PSH</td><td>0x08</td><td>Hand buffered data to the application promptly</td></tr>
+<tr class="entry"><td>ACK</td><td>0x10</td><td>Acknowledgment field is valid. Set on nearly every packet after the SYN</td></tr>
+<tr class="entry"><td>URG</td><td>0x20</td><td>Urgent pointer is valid. Rare in modern legitimate traffic</td></tr>
+<tr class="entry"><td>ECE / CWR</td><td>0x40 / 0x80</td><td>ECN signaling bits</td></tr>
+<tr class="entry"><td>AE (formerly NS)</td><td>0x100</td><td>Accurate ECN bit in the reserved nibble of byte 12. Wireshark 4.2 field tcp.flags.ae</td></tr>
+</tbody></table>
+<h3>Common protocol values</h3>
+<table><thead><tr><th>Protocol</th><th>Field</th><th>Values</th></tr></thead><tbody>
+<tr class="entry"><td>ICMP</td><td>type</td><td>0 echo reply, 3 destination unreachable, 8 echo request, 11 time exceeded</td></tr>
+<tr class="entry"><td>DNS</td><td>QTYPE</td><td>1 A, 2 NS, 5 CNAME, 12 PTR, 15 MX, 16 TXT, 28 AAAA, 251 IXFR, 252 AXFR, 255 ANY</td></tr>
+<tr class="entry"><td>DNS</td><td>RCODE</td><td>0 NOERROR, 1 FORMERR, 2 SERVFAIL, 3 NXDOMAIN, 5 REFUSED</td></tr>
+<tr class="entry"><td>ARP</td><td>opcode</td><td>1 request, 2 reply</td></tr>
+<tr class="entry"><td>DHCP</td><td>message type</td><td>1 DISCOVER, 2 OFFER, 3 REQUEST, 4 DECLINE, 5 ACK, 6 NAK, 7 RELEASE</td></tr>
+<tr class="entry"><td>TLS record</td><td>content type</td><td>0x14 change cipher spec, 0x15 alert, 0x16 handshake, 0x17 application data</td></tr>
+<tr class="entry"><td>TLS handshake</td><td>type</td><td>1 ClientHello, 2 ServerHello, 11 Certificate, 15 CertificateVerify, 20 Finished</td></tr>
+<tr class="entry"><td>TCP options</td><td>kind</td><td>0 EOL, 1 NOP, 2 MSS, 3 window scale, 4 SACK permitted, 5 SACK, 8 timestamps</td></tr>
+<tr class="entry"><td>Kerberos</td><td>msg-type</td><td>10 AS-REQ, 11 AS-REP, 12 TGS-REQ, 13 TGS-REP, 30 KRB-ERROR</td></tr>
+<tr class="entry"><td>ICMPv6</td><td>type</td><td>1 unreachable, 3 time exceeded, 128 echo request, 129 echo reply, 133 RS, 134 RA, 135 NS, 136 NA</td></tr>
+<tr class="entry"><td>TLS extension</td><td>type</td><td>0 server_name (SNI), 16 ALPN, 43 supported_versions, 51 key_share, 65037 (0xfe0d) encrypted_client_hello</td></tr>
+<tr class="entry"><td>QUIC</td><td>version</td><td>0x00000001 version 1 (RFC 9000), 0x6b3343cf version 2 (RFC 9369), 0x00000000 version negotiation</td></tr>
+</tbody></table>
+<h3>Header sizes and offsets</h3>
+<table><thead><tr><th>Header</th><th>Length or offset</th><th>Note</th></tr></thead><tbody>
+<tr class="entry"><td>Ethernet II</td><td>14 bytes</td><td>Plus 4 bytes when 802.1Q tagged</td></tr>
+<tr class="entry"><td>IPv4</td><td>20 bytes minimum</td><td>IHL gives the length in 32-bit words. Fragment offset counts 8-byte units</td></tr>
+<tr class="entry"><td>TCP</td><td>20 to 60 bytes</td><td>Data offset is the high nibble of byte 12, in 32-bit words</td></tr>
+<tr class="entry"><td>UDP</td><td>8 bytes fixed</td><td>Payload begins at offset 8 within the UDP header</td></tr>
+<tr class="entry"><td>ICMP</td><td>8 bytes header</td><td>Type at byte 0, code at byte 1, checksum at bytes 2 and 3</td></tr>
+<tr class="entry"><td>DNS</td><td>12 bytes fixed</td><td>ID, flags, then QDCOUNT, ANCOUNT, NSCOUNT, ARCOUNT</td></tr>
+</tbody></table>
+<h3>Ethernet II byte offsets</h3>
+<table><thead><tr><th>Bytes</th><th>Field</th><th>Note</th></tr></thead><tbody>
+<tr class="entry"><td>0-5</td><td>Destination MAC</td><td>ff:ff:ff:ff:ff:ff is broadcast</td></tr>
+<tr class="entry"><td>6-11</td><td>Source MAC</td><td>First 3 bytes are the vendor OUI</td></tr>
+<tr class="entry"><td>12-13</td><td>EtherType</td><td>0x0800 IPv4, 0x0806 ARP, 0x86dd IPv6, 0x8100 802.1Q tag</td></tr>
+<tr class="entry"><td>14</td><td>Start of IP header</td><td>Shifts to 18 when an 802.1Q tag is present</td></tr>
+</tbody></table>
+<h3>IPv4 byte offsets</h3>
+<table><thead><tr><th>Bytes</th><th>Field</th><th>BPF and note</th></tr></thead><tbody>
+<tr class="entry"><td>0</td><td>Version (high nibble), IHL (low nibble)</td><td>ip[0] &amp; 0x0f is IHL in 32-bit words. 0x45 is the normal value</td></tr>
+<tr class="entry"><td>1</td><td>DSCP (6 bits), ECN (2 bits)</td><td>ip[1]</td></tr>
+<tr class="entry"><td>2-3</td><td>Total length</td><td>ip[2:2], header plus data in bytes</td></tr>
+<tr class="entry"><td>4-5</td><td>Identification</td><td>ip[4:2], groups fragments of one datagram</td></tr>
+<tr class="entry"><td>6-7</td><td>Flags (3 bits) and fragment offset (13 bits)</td><td>ip[6] &amp; 0x40 DF, ip[6] &amp; 0x20 MF, ip[6:2] &amp; 0x1fff offset in 8-byte units</td></tr>
+<tr class="entry"><td>8</td><td>TTL</td><td>ip[8]</td></tr>
+<tr class="entry"><td>9</td><td>Protocol</td><td>ip[9]: 1 ICMP, 6 TCP, 17 UDP, 47 GRE, 50 ESP</td></tr>
+<tr class="entry"><td>10-11</td><td>Header checksum</td><td>Offloaded NICs often show bad checksums on the sending host</td></tr>
+<tr class="entry"><td>12-15</td><td>Source address</td><td>ip[12:4]</td></tr>
+<tr class="entry"><td>16-19</td><td>Destination address</td><td>ip[16:4]</td></tr>
+<tr class="entry"><td>20+</td><td>Options</td><td>Present only when IHL is above 5</td></tr>
+</tbody></table>
+<h3>IPv6 byte offsets</h3>
+<table><thead><tr><th>Bytes</th><th>Field</th><th>BPF and note</th></tr></thead><tbody>
+<tr class="entry"><td>0-3</td><td>Version (4 bits), traffic class (8), flow label (20)</td><td>ip6[0] &gt;&gt; 4 is 6</td></tr>
+<tr class="entry"><td>4-5</td><td>Payload length</td><td>ip6[4:2], excludes the fixed 40-byte header</td></tr>
+<tr class="entry"><td>6</td><td>Next header</td><td>ip6[6]: 6 TCP, 17 UDP, 58 ICMPv6, 0 hop-by-hop, 43 routing, 44 fragment</td></tr>
+<tr class="entry"><td>7</td><td>Hop limit</td><td>ip6[7], the IPv6 TTL. Same defaults: 64 Linux and macOS, 128 Windows, 255 network gear</td></tr>
+<tr class="entry"><td>8-23</td><td>Source address</td><td>ip6[8:4] reads the first 32 bits</td></tr>
+<tr class="entry"><td>24-39</td><td>Destination address</td><td></td></tr>
+<tr class="entry"><td>40+</td><td>Extension headers or upper layer</td><td>Fixed 40-byte header, no IHL. Extension headers chain through their own next-header fields</td></tr>
+</tbody></table>
+<h3>TCP byte offsets</h3>
+<table><thead><tr><th>Bytes</th><th>Field</th><th>BPF and note</th></tr></thead><tbody>
+<tr class="entry"><td>0-1</td><td>Source port</td><td>tcp[0:2]</td></tr>
+<tr class="entry"><td>2-3</td><td>Destination port</td><td>tcp[2:2]</td></tr>
+<tr class="entry"><td>4-7</td><td>Sequence number</td><td>tcp[4:4]</td></tr>
+<tr class="entry"><td>8-11</td><td>Acknowledgment number</td><td>tcp[8:4]</td></tr>
+<tr class="entry"><td>12</td><td>Data offset (high nibble), reserved and AE/NS (low nibble)</td><td>(tcp[12] &amp; 0xf0) &gt;&gt; 2 gives the header length in bytes</td></tr>
+<tr class="entry"><td>13</td><td>Flags: CWR ECE URG ACK PSH RST SYN FIN</td><td>tcp[13], same byte as tcp[tcpflags]. 0x80 0x40 0x20 0x10 0x08 0x04 0x02 0x01</td></tr>
+<tr class="entry"><td>14-15</td><td>Window</td><td>tcp[14:2], before window scaling is applied</td></tr>
+<tr class="entry"><td>16-17</td><td>Checksum</td><td>Covers a pseudo-header with the IP addresses</td></tr>
+<tr class="entry"><td>18-19</td><td>Urgent pointer</td><td>tcp[18:2], meaningful only with URG</td></tr>
+<tr class="entry"><td>20+</td><td>Options</td><td>MSS, window scale, SACK, timestamps. Order is a fingerprint</td></tr>
+</tbody></table>
+<h3>UDP and ICMP byte offsets</h3>
+<table><thead><tr><th>Bytes</th><th>Field</th><th>BPF and note</th></tr></thead><tbody>
+<tr class="entry"><td>UDP 0-1</td><td>Source port</td><td>udp[0:2]</td></tr>
+<tr class="entry"><td>UDP 2-3</td><td>Destination port</td><td>udp[2:2]</td></tr>
+<tr class="entry"><td>UDP 4-5</td><td>Length</td><td>udp[4:2], includes the 8-byte header</td></tr>
+<tr class="entry"><td>UDP 6-7</td><td>Checksum</td><td>Optional in IPv4 (zero means unused)</td></tr>
+<tr class="entry"><td>UDP 8+</td><td>Payload</td><td>For DNS: udp[8:2] ID, udp[10] and udp[11] flags</td></tr>
+<tr class="entry"><td>ICMP 0</td><td>Type</td><td>icmp[0] or icmp[icmptype]</td></tr>
+<tr class="entry"><td>ICMP 1</td><td>Code</td><td>icmp[1] or icmp[icmpcode]</td></tr>
+<tr class="entry"><td>ICMP 2-3</td><td>Checksum</td><td></td></tr>
+<tr class="entry"><td>ICMP 4-7</td><td>Rest of header</td><td>Echo: identifier at 4-5, sequence at 6-7</td></tr>
+</tbody></table>
+<h3>Default OS values (study item: passive fingerprinting)</h3>
+<table><thead><tr><th>Stack</th><th>Initial TTL</th><th>Typical SYN window and notes</th></tr></thead><tbody>
+<tr class="entry"><td>Linux (modern kernels)</td><td>64</td><td>64240 with window scaling and the full option set; older kernels used 29200 or 5840</td></tr>
+<tr class="entry"><td>Windows 10, 11, Server 2016+</td><td>128</td><td>64240 with window scaling; Windows 7 era stacks used 8192</td></tr>
+<tr class="entry"><td>macOS and iOS</td><td>64</td><td>65535 with window scaling and timestamps</td></tr>
+<tr class="entry"><td>FreeBSD</td><td>64</td><td>65535</td></tr>
+<tr class="entry"><td>Cisco IOS and many network devices</td><td>255</td><td>Small windows such as 4128 are common</td></tr>
+<tr class="entry"><td>Nmap SYN scan (-sS)</td><td>Varies (randomized near 37 to 60)</td><td>Window 1024 and a single MSS option are a long-standing signature</td></tr>
+</tbody></table>
+<!-- /build:headers --></div></section>
+  <section id="zeek"><h2>Zeek and Suricata reference</h2><div id="zeek-body"><!-- build:zeek -->
+<table><thead><tr><th>Source</th><th>Item</th><th>Meaning</th></tr></thead><tbody>
+<tr class="entry"><td>Zeek conn.log</td><td>conn_state S0</td><td>Connection attempt seen, no reply</td></tr>
+<tr class="entry"><td>Zeek conn.log</td><td>conn_state SF</td><td>Normal establishment and normal FIN teardown. Requires both</td></tr>
+<tr class="entry"><td>Zeek conn.log</td><td>conn_state S1</td><td>Established, not terminated. A session that times out without FIN or RST lands here, not in SF</td></tr>
+<tr class="entry"><td>Zeek conn.log</td><td>conn_state REJ</td><td>Attempt rejected, typically with RST</td></tr>
+<tr class="entry"><td>Zeek conn.log</td><td>conn_state RSTO / RSTR</td><td>Originator or responder sent RST after establishment</td></tr>
+<tr class="entry"><td>Zeek conn.log</td><td>conn_state OTH</td><td>No SYN seen: traffic picked up mid-stream, such as a capture that started after the handshake</td></tr>
+<tr class="entry"><td>Zeek conn.log</td><td>uid</td><td>Join key across conn, dns, http, ssl, and files logs</td></tr>
+<tr class="entry"><td>Suricata rule</td><td>action proto src -&gt; dst (options)</td><td>Header matches the flow, options match content and metadata</td></tr>
+<tr class="entry"><td>Suricata rule</td><td>sid</td><td>Signature identifier. Use it to pivot to the rule source and tuning history</td></tr>
+<tr class="entry"><td>Suricata rule</td><td>content, offset, depth</td><td>Byte-level match relative to start of payload or previous match</td></tr>
+</tbody></table>
+<!-- /build:zeek --></div></section>
+  <section id="patterns"><h2>Attack and anomaly patterns</h2><div id="patterns-body"><!-- build:patterns -->
+<table><thead><tr><th>Pattern</th><th>Indicators</th><th>Start here</th></tr></thead><tbody>
+<tr class="entry"><td>TCP port scan</td><td>Many SYN probes from one source across many destination ports; most answered with RST or silence</td><td><div class="cmd"><code>tcp.flags.syn == 1 &amp;&amp; tcp.flags.ack == 0</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><div class="cmd"><code>tcp.flags.reset == 1</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td></tr>
+<tr class="entry"><td>Stealth scans</td><td>NULL, FIN, or Xmas flag combinations with no prior handshake</td><td><div class="cmd"><code>tcp.flags == 0x000</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><div class="cmd"><code>tcp.flags.fin == 1 &amp;&amp; tcp.flags.push == 1 &amp;&amp; tcp.flags.urg == 1</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td></tr>
+<tr class="entry"><td>Beaconing</td><td>Fixed or narrow-jitter outbound connections to one destination; similar sizes; low byte variance</td><td><div class="cmd"><code>ip.dst == 203.0.113.10</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><span class="note">Export frame.time_epoch for the pair, compute inter-arrival deltas, and check the coefficient of variation (see Timing analysis for beacons).</span></td></tr>
+<tr class="entry"><td>DNS tunneling</td><td>High TXT or unusual QTYPE volume; long, high-entropy labels; many unique subdomains under one parent</td><td><div class="cmd"><code>dns.qry.type == 16</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><div class="cmd"><code>len(dns.qry.name) &gt; 50</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td></tr>
+<tr class="entry"><td>Data exfiltration</td><td>Sustained large outbound bytes to one external host, often at odd hours or over a non-standard port</td><td><div class="cmd"><code>frame.len &gt; 1000</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><span class="note">Statistics, Conversations, IPv4 tab, sorted by bytes A to B for outbound.</span></td></tr>
+<tr class="entry"><td>ARP spoofing</td><td>One IP mapped to several MACs; unsolicited replies; gratuitous ARP for a gateway address</td><td><div class="cmd"><code>arp.duplicate-address-detected</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><div class="cmd"><code>arp.isgratuitous == 1</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td></tr>
+<tr class="entry"><td>Rogue DHCP</td><td>OFFER packets from a second server identifier; clients accepting an unexpected gateway</td><td><div class="cmd"><code>dhcp.option.dhcp == 2</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td></tr>
+<tr class="entry"><td>Evasion by fragmentation</td><td>Overlapping fragments, tiny first fragments, conflicting offsets for the same byte range</td><td><div class="cmd"><code>ip.flags.mf == 1 || ip.frag_offset &gt; 0</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><span class="note">Enable IPv4 reassembly (Preferences, Protocols, IPv4) and compare the reassembled payload with each fragment.</span></td></tr>
+<tr class="entry"><td>Evasion by segmentation</td><td>Overlapping TCP segments carrying different bytes; signatures split across segments</td><td><div class="cmd"><code>tcp.segment.overlap.conflict</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><div class="cmd"><code>tcp.segment.overlap</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><span class="note">Conflict is the evasion signal; plain overlap includes benign retransmits.</span></td></tr>
+<tr class="entry"><td>Cleartext credentials</td><td>FTP PASS, Telnet login, HTTP Basic, SMTP AUTH LOGIN</td><td><div class="cmd"><code>ftp.request.command == &quot;PASS&quot;</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div><div class="cmd"><code>http.authbasic</code><button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div></td></tr>
+</tbody></table>
+<!-- /build:patterns --></div></section>
 
   <section id="workflow">
     <h2>Triage workflow</h2>
@@ -60,15 +530,28 @@
     </ol>
   </section>
 
-  <section id="checklist"><h2>GCIA study checklist</h2><p class="note">Progress is saved in this browser only.</p><p class="progress" id="progress"></p><div id="checklist-body"></div></section>
+  <section id="checklist"><h2>GCIA study checklist</h2><p class="note">Progress is saved in this browser only.</p><p class="progress" id="progress"></p><div id="checklist-body"><!-- build:checklist -->
+<div class="check entry"><input type="checkbox" id="chk-headers"><label for="chk-headers">Decode IPv4, TCP, and UDP headers from raw hex without Wireshark</label></div>
+<div class="check entry"><input type="checkbox" id="chk-handshake"><label for="chk-handshake">Reproduce the three-way handshake and both teardown styles in a lab capture</label></div>
+<div class="check entry"><input type="checkbox" id="chk-bpf-offsets"><label for="chk-bpf-offsets">Write a BPF payload-offset filter and explain every term</label></div>
+<div class="check entry"><input type="checkbox" id="chk-scan-types"><label for="chk-scan-types">Classify scan types from flag combinations alone</label></div>
+<div class="check entry"><input type="checkbox" id="chk-fingerprint"><label for="chk-fingerprint">Explain TTL, IP ID, window size, and option order as passive fingerprint fields</label></div>
+<div class="check entry"><input type="checkbox" id="chk-dns-tunnel"><label for="chk-dns-tunnel">Identify DNS tunneling from query type, length, and volume</label></div>
+<div class="check entry"><input type="checkbox" id="chk-tls-hello"><label for="chk-tls-hello">Read a TLS ClientHello: SNI, ALPN, cipher suites, extensions</label></div>
+<div class="check entry"><input type="checkbox" id="chk-fragments"><label for="chk-fragments">Explain how overlapping fragments create an IDS ambiguity</label></div>
+<div class="check entry"><input type="checkbox" id="chk-suricata"><label for="chk-suricata">Parse a Suricata rule: action, header, options, sid</label></div>
+<div class="check entry"><input type="checkbox" id="chk-zeek"><label for="chk-zeek">Map each Zeek log entry back to the packets that produced it using uid</label></div>
+<div class="check entry"><input type="checkbox" id="chk-beacon"><label for="chk-beacon">Detect a fixed-interval beacon from timestamps alone</label></div>
+<div class="check entry"><input type="checkbox" id="chk-ring"><label for="chk-ring">Run a ring-buffer tshark capture and a full triage pass in under 15 minutes</label></div>
+<!-- /build:checklist --></div></section>
 
-  <p class="note" style="margin-top:40px">Reference only. Every display filter and BPF expression here is compiled and run against a sample capture by <code>tools/verify.py</code> on each push and weekly. Confirm against your own build before relying on it in an exam or an investigation. Add entries by editing <code>data/</code>.</p>
+  <p class="note" style="margin-top:40px">Reference only. Every display filter and BPF expression here is compiled and run against a sample capture by <code>tools/verify.py</code> on each push and weekly. Confirm against your own build before relying on it in an exam or an investigation. Add entries by editing <code>data/</code> and running <code>tools/build.py</code>.</p>
 </main>
 
 <footer>
   <span>TONK &middot; Packet Analysis</span>
   <span><i class="tonk-pip" aria-hidden="true" style="width:5px;height:5px;margin-right:7px"></i>built by <a href="https://6b74.dev">KT</a> &middot; 6b74</span>
 </footer>
-<script src="assets/site.js?v=20261201"></script>
+<script src="assets/site.js?v=06dd57df04"></script>
 </body>
 </html>
