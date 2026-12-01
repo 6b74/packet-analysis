@@ -80,6 +80,60 @@
     printOpened = [];
   });
 
+  // expand all / collapse all for Concepts
+  var toggle = document.getElementById("concepts-toggle");
+  var conceptDetails = document.querySelectorAll("#concepts details.card");
+  function syncToggle() {
+    if (!toggle) return;
+    var allOpen = Array.prototype.every.call(conceptDetails, function (d) { return d.open; });
+    toggle.textContent = allOpen ? "collapse all" : "expand all";
+    toggle.setAttribute("aria-expanded", allOpen ? "true" : "false");
+  }
+  if (toggle && conceptDetails.length) {
+    toggle.hidden = false;
+    toggle.addEventListener("click", function () {
+      var open = toggle.textContent === "expand all";
+      conceptDetails.forEach(function (d) { d.open = open; });
+      // a search in progress restores to this choice when cleared
+      if (saved !== null) saved = Array.prototype.map.call(details, function (d) { return d.open; });
+      syncToggle();
+    });
+    conceptDetails.forEach(function (d) { d.addEventListener("toggle", syncToggle); });
+    syncToggle();
+  }
+
+  // highlight the section pill for whatever is in view
+  var pills = {};
+  document.querySelectorAll('nav.toc a[href^="#"]').forEach(function (a) { pills[a.getAttribute("href").slice(1)] = a; });
+  var sections = Array.prototype.filter.call(document.querySelectorAll("main section[id]"), function (s) { return pills[s.id]; });
+  var inView = {};
+  function markActive() {
+    var current = null;
+    for (var i = 0; i < sections.length; i++) {
+      if (inView[sections[i].id] && !sections[i].classList.contains("hidden")) { current = sections[i].id; break; }
+    }
+    if (!current) return; // between observations: keep the last highlight
+    Object.keys(pills).forEach(function (id) {
+      var on = id === current;
+      pills[id].classList.toggle("active", on);
+      if (on) pills[id].setAttribute("aria-current", "true"); else pills[id].removeAttribute("aria-current");
+    });
+  }
+  var io = null;
+  function observe() {
+    if (!window.IntersectionObserver) return;
+    if (io) io.disconnect();
+    var offset = (top ? top.offsetHeight : 0) + (bar ? bar.offsetHeight : 0);
+    // a section counts as current while it crosses the band just under the toolbar
+    io = new IntersectionObserver(function (list) {
+      list.forEach(function (en) { inView[en.target.id] = en.isIntersecting; });
+      markActive();
+    }, { rootMargin: "-" + (offset + 1) + "px 0px -55% 0px" });
+    sections.forEach(function (s) { io.observe(s); });
+  }
+  observe();
+  if (window.ResizeObserver && bar) new ResizeObserver(function () { observe(); }).observe(bar);
+
   // search
   var q = document.getElementById("q");
   var count = document.getElementById("count");
@@ -110,6 +164,7 @@
       if (sec.querySelector(".entry")) sec.classList.toggle("hidden", !sec.querySelector(".entry:not(.hidden)"));
     });
     count.textContent = term ? shown + " of " + entries.length + " match" : "";
+    markActive();
   }
 
   if (q) {
