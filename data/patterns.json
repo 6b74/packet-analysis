@@ -65,7 +65,10 @@
       "dns.qry.type == 255"
     ],
     "action": "Confirm the capture covers the query window: responses to queries sent before capture start also lack a match.",
-    "attack": "T1498.002"
+    "tonk": {
+      "page": "impact",
+      "technique": "T1498.002"
+    }
   },
   {
     "pattern": "Data exfiltration",
