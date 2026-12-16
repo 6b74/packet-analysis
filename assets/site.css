@@ -1,140 +1,150 @@
-/* Packet analysis index, styled on the TONK family tokens.
-   Colors, type and the theme picker come from assets/tonk-theme.css and
-   assets/tonk-theme.js (verbatim copies of the shared TONK files). This file only
-   lays out the page, using the token names: --bg..--bg4, --panel, --line/--line2,
-   --text/--text2/--text3, --accent (ink) / --accent2 (fill), --amber, --mono, --sans.
-   Header, hero and footer follow the playbooks pages. Type floor: 10.5px. */
+/* Packet analysis, laid out like Wireshark: filter bar, packet list, details, bytes.
+   The row tints are Wireshark's default coloring rules, kept as they are in the light theme
+   and darkened to match in the dark one. Fonts and the theme picker come from tonk-theme. */
 
-*{box-sizing:border-box}
-html,body{margin:0}
-body{background:var(--bg);color:var(--text);font:14px/1.6 var(--sans)}
-a{color:var(--accent)}
-:focus-visible{outline:1px solid var(--accent);outline-offset:2px}
-
-/* header: wordmark, page label, theme picker */
-header.top{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:14px;flex-wrap:wrap;
-  padding:9px 18px;background:color-mix(in srgb,var(--bg) 97%,transparent);border-bottom:1px solid var(--line)}
-.brand{display:inline-flex;align-items:center;font:700 14px var(--mono);letter-spacing:.06em;color:var(--text);white-space:nowrap;text-decoration:none}
-.brand a{color:inherit;text-decoration:none}
-.brand a:hover{text-decoration:underline;text-underline-offset:3px}
-.brand a.here{color:var(--text2);font-weight:400}
-.top-right{margin-left:auto;display:flex;align-items:center;gap:12px}
-.top-link{font:12px var(--mono);color:var(--text2);text-decoration:none}
-.top-link:hover{color:var(--text)}
-
-/* hero: left aligned, lines up with the content column */
-.hero{padding:22px max(20px,calc((100% - 900px) / 2)) 18px;background:var(--bg2);border-bottom:1px solid var(--line)}
-.hero h1{font:700 24px var(--sans);margin:0 0 6px;letter-spacing:0;text-wrap:balance}
-.hero .sub{max-width:880px;font-size:14px;color:var(--text2);margin:0}
-.hero .meta{font:11px var(--mono);color:var(--text3);margin:8px 0 0;max-width:none}
-/* sticky toolbar: search and section jumps stay pinned under the top bar.
-   --top is the top bar's height, kept current by site.js */
-.toolbar{position:sticky;top:var(--top,49px);z-index:20;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 0}
-.toolbar-in{max-width:940px;margin:0 auto;padding:0 20px;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
-.toolbar-in .search{flex:1 1 240px;min-width:0}
-.search{width:100%;padding:8px 12px;font:13px var(--mono);color:var(--text);background:var(--bg2);border:1px solid var(--line2);border-radius:4px}
-.search::placeholder{color:var(--text3)}
-.search:focus{outline:1px solid var(--accent);border-color:var(--accent)}
-.count{font:11px var(--mono);color:var(--text3);margin:0;white-space:nowrap}
-.count:empty{display:none}
-nav.toc{flex-basis:100%;display:flex;flex-wrap:wrap;gap:2px;background:var(--bg3);border:1px solid var(--line);border-radius:4px;padding:3px;width:fit-content;max-width:100%}
-nav.toc a{font:600 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--text2);padding:4px 10px;border-radius:4px;text-decoration:none}
-nav.toc a:hover{color:var(--text);background:var(--bg4)}
-nav.toc a.active{background:var(--accent2);color:var(--on-accent)}
-
-/* content column */
-.wrap{max-width:940px;margin:0 auto;padding:8px 20px 64px}
-section,details.card,article.card{scroll-margin-top:calc(var(--top,49px) + var(--bar,96px) + 12px)}
-section{margin-top:34px}
-h2{display:flex;align-items:center;gap:0;margin:0 0 10px;padding-bottom:8px;border-bottom:1px solid var(--line);
-  font:700 11.5px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--text2)}
-h2::before{content:'';width:6px;height:6px;margin-right:10px;background:var(--accent2);transform:rotate(45deg);border-radius:1px;flex:none}
-.h2-act{all:unset;cursor:pointer;margin-left:auto;font:600 10.5px var(--mono);letter-spacing:.08em;text-transform:none;color:var(--text3);padding:2px 6px;border-radius:3px}
-.h2-act:hover{color:var(--accent)}
-.h2-act:focus-visible{outline:1px solid var(--accent);outline-offset:1px}
-.h2-act[hidden]{display:none}
-h3{font:600 13px var(--sans);margin:20px 0 6px;color:var(--text)}
-p{margin:6px 0;max-width:72ch}
-.note{color:var(--text2);font-size:13px}
-.caveat{color:var(--amber);font-size:13px}
-ol.steps{padding-left:20px;margin:6px 0}
-ol.steps li{margin:5px 0;max-width:72ch}
-
-/* tables */
-table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:4px;
-  font-size:13px;display:table;table-layout:fixed;margin:6px 0 12px}
-td{overflow-wrap:anywhere}
-th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
-th{font:600 10.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--text3);background:var(--bg2)}
-tr:last-child td{border-bottom:none}
-tbody tr:hover td{background:var(--bg3)}
-
-/* code and copy */
-code,.c{font:12.5px var(--mono);color:var(--code-ink);background:var(--bg3);border:1px solid var(--line);padding:0 5px;border-radius:3px;word-break:break-word}
-.cmd{display:flex;gap:8px;align-items:flex-start;flex-wrap:nowrap;justify-content:space-between;margin:0}
-td .cmd + .cmd,.card .cmd + .cmd{margin-top:4px}
-.card .cmd{margin-top:3px}
-.cmd code{flex:1 1 auto;min-width:0;white-space:pre-wrap;padding:3px 7px}
-button.copy{all:unset;flex:none;cursor:pointer;box-sizing:border-box;font:600 10.5px var(--mono);letter-spacing:.05em;color:var(--text2);
-  border:1px solid var(--line2);border-radius:4px;padding:2px 8px;background:var(--bg3)}
-button.copy:hover{color:var(--text);border-color:var(--accent)}
-button.copy:focus-visible{outline:1px solid var(--accent);outline-offset:1px}
-pre.hex{font:12.5px/1.6 var(--mono);color:var(--code-ink);background:var(--bg3);border:1px solid var(--line);padding:10px 12px;border-radius:4px;overflow-x:auto;margin:8px 0}
-
-.tonk-ref{display:block;width:fit-content;margin-top:6px;font:600 10.5px var(--mono);letter-spacing:.05em;color:var(--accent);text-decoration:none;border:1px solid var(--line2);border-radius:4px;padding:1px 7px;white-space:nowrap}
-.tonk-ref:hover{border-color:var(--accent)}
-
-/* concept cards */
-.card{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:14px 16px;margin:12px 0}
-.card h3{margin-top:0;font:700 15px var(--sans)}
-.card > .note{font:600 10.5px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--text3);margin-top:12px}
-ul.look{padding-left:20px;margin:6px 0}
-ul.look li{margin:3px 0}
-
-details.card > summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px}
-details.card > summary::-webkit-details-marker{display:none}
-details.card > summary::before{content:'';flex:none;width:6px;height:6px;border-right:1.5px solid var(--text3);border-bottom:1.5px solid var(--text3);transform:rotate(-45deg);transition:transform .15s}
-details.card[open] > summary::before{transform:rotate(45deg)}
-details.card > summary h3{margin:0}
-details.card > summary:hover h3{color:var(--accent)}
-details.card[open] > summary{margin-bottom:6px}
-details.card{padding:12px 16px}
-
-/* checklist */
-.check{display:flex;gap:10px;align-items:flex-start;margin:4px 0;padding:8px 10px;background:var(--bg3);border:1px solid var(--line);border-radius:4px}
-.check:hover{border-color:var(--line2)}
-.check input{margin-top:4px}
-.check input:checked + label{color:var(--text3);text-decoration:line-through;text-decoration-color:var(--text3)}
-.progress{font:11px var(--mono);color:var(--green)}
-
-.hidden{display:none!important}
-
-/* footer, as on the TONK landing page */
-footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:16px max(20px,calc((100% - 900px) / 2));
-  background:var(--bg2);border-top:1px solid var(--line);font:11px var(--mono);color:var(--text3)}
-footer a{color:var(--accent)}
-
-@media print{
-  header.top,.toolbar,button.copy,.check input,.progress{display:none!important}
-  details.card > summary::before{display:none}
-  body{background:#fff;color:#000}
-  .hero,footer,table,th,.card,code,pre.hex,.check{background:#fff!important;color:#000!important;border-color:#999!important}
+html[data-theme=light] {
+  --bg: #ffffff; --bg2: #eceff2; --bg3: #f5f7f8; --panel: #ffffff; --line: #d3d9de; --line2: #aeb8c0;
+  --text: #12272e; --text2: #47585f; --text3: #5d6d74; --accent: #1463a5; --pick: #1463a5; --on-pick: #fff;
+  --good: #c9f7c9; --none: #ffd0d0; --mark: #ffe27a; --on-mark: #12272e;
+  --tcp: #e7e6ff; --udp: #daeeff; --http: #e4ffc7; --tls: #efe6f9; --icmp: #fce0ff; --arp: #faf0d7; --smb: #feffd0; --ip: #f1f3f5; --cmd: #ffffff; --ref: #ffffff;
+  --bad: #12272e; --on-bad: #f78787;
 }
-@media (max-width:720px){
-  /* phones: each row becomes a stacked block (goal, filters, note) so filters
-     keep their full width instead of breaking mid-token in a squeezed column */
-  table,thead,tbody,tr,td{display:block;width:auto}
-  table{table-layout:auto}
-  colgroup,thead{display:none}
-  tr{padding:8px 10px;border-bottom:1px solid var(--line)}
-  tbody tr:last-child{border-bottom:none}
-  td{padding:2px 0;border:0;overflow-wrap:normal}
-  td:first-child{font-weight:600;color:var(--text)}
-  tbody tr:hover td{background:none}
-  nav.toc{flex-wrap:nowrap;overflow-x:auto;width:auto;scrollbar-width:none}
-  nav.toc::-webkit-scrollbar{display:none}
-  nav.toc a{white-space:nowrap}
-  .count{white-space:normal}
+html[data-theme=dark] {
+  --bg: #14181b; --bg2: #20262a; --bg3: #1a1f23; --panel: #14181b; --line: #2f383e; --line2: #4d5a62;
+  --text: #e2e8ea; --text2: #a6b3b9; --text3: #8d9ba2; --accent: #74b9ef; --pick: #1f6dad; --on-pick: #fff;
+  --good: #173f24; --none: #55201f; --mark: #ffd75e; --on-mark: #12272e;
+  --tcp: #2c2c54; --udp: #14384f; --http: #29451b; --tls: #402e5c; --icmp: #512a57; --arp: #4b3c17; --smb: #43451a; --ip: #2a3237; --cmd: #14181b; --ref: #14181b;
+  --bad: #060a0c; --on-bad: #ff9191;
 }
-@media (max-width:640px){.hero h1{font-size:20px}}
-@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+html[data-theme=contrast] {
+  --bg2: #141418; --bg3: #0a0a0c; --panel: #000; --accent: #8ecbff; --pick: #fff; --on-pick: #000;
+  --good: #004d14; --none: #6b0000; --mark: #ffe600; --on-mark: #000;
+  --tcp: #000; --udp: #000; --http: #000; --tls: #000; --icmp: #000; --arp: #000; --smb: #000; --ip: #000; --cmd: #000; --ref: #000; --bad: #000; --on-bad: #ff9c9c;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--text); font: 14px/1.5 var(--sans); }
+a { color: var(--accent); text-underline-offset: 2px; }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+[hidden] { display: none !important; }
+code, pre { font-family: var(--mono); }
+
+/* top */
+.top { display: flex; align-items: center; gap: 20px; padding: 6px 14px; background: var(--bg2); }
+h1 { margin: 0; font: 700 17px var(--mono); letter-spacing: -.01em; }
+.links { display: flex; gap: 16px; margin-left: auto; }
+.links a { color: var(--text2); text-decoration: none; }
+.links a:hover { color: var(--text); text-decoration: underline; }
+.controls { position: sticky; top: 0; z-index: 5; background: var(--bg2); border-bottom: 1px solid var(--line2); padding: 0 14px; }
+
+/* the filter bar turns green or red the way Wireshark's does */
+.filterbar { display: flex; background: var(--panel); border: 1px solid var(--line2); border-radius: 3px; }
+.filterbar:focus-within { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.filterbar.good { background: var(--good); } .filterbar.none { background: var(--none); }
+#q { flex: 1; min-width: 0; border: 0; background: none; color: var(--text); font: 15px var(--mono); padding: 7px 10px; outline: none; }
+#q::placeholder { color: var(--text3); opacity: 1; }
+#clear { border: 0; border-left: 1px solid var(--line2); background: none; padding: 0 12px; color: var(--text2); }
+#clear:hover { color: var(--text); }
+.tabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; padding-top: 8px; }
+.tabs a { flex: none; padding: 4px 12px 5px; color: var(--text2); text-decoration: none; border: 1px solid transparent; border-bottom: 0; border-radius: 3px 3px 0 0; }
+.tabs a:hover { color: var(--text); }
+.tabs a[aria-current] { background: var(--bg); color: var(--text); border-color: var(--line2); box-shadow: 0 1px 0 var(--bg); }
+.tabs b { font-weight: 400; color: var(--text3); margin-left: 4px; }
+
+/* packet list */
+.list ol { list-style: none; margin: 0; padding: 0; }
+.row { display: grid; grid-template-columns: 5ch 15ch 14ch minmax(0, 5fr) minmax(0, 6fr); gap: 0 1.5ch; padding: 1px 14px; color: inherit; text-decoration: none; font: 13.5px/1.55 var(--mono); }
+.row > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: inherit; }
+.row .no { text-align: right; opacity: .75; }
+.cols { position: sticky; top: 0; z-index: 2; background: var(--bg2); color: var(--text2); border-bottom: 1px solid var(--line); }
+.cols .no { opacity: 1; }
+.c-tcp { --row: var(--tcp); } .c-udp { --row: var(--udp); } .c-http { --row: var(--http); } .c-tls { --row: var(--tls); } .c-icmp { --row: var(--icmp); }
+.c-arp { --row: var(--arp); } .c-smb { --row: var(--smb); } .c-ip { --row: var(--ip); } .c-cmd { --row: var(--cmd); } .c-ref { --row: var(--ref); } .c-bad { --row: var(--bad); }
+.pkt > .row { background: var(--row); }
+.c-bad > .row { color: var(--on-bad); }
+.pkt > .row:hover { box-shadow: inset 4px 0 0 var(--accent); }
+.pkt.on > .row { background: var(--pick); color: var(--on-pick); }
+.list h2 { font: 600 16px var(--sans); margin: 28px 14px 6px; }
+.tip, .none { margin: 6px 14px; max-width: 80ch; }
+.body { padding: 4px 14px 18px; }
+
+/* details: each branch folds, like a protocol layer */
+.node { margin: 0 0 1px; }
+.node > summary { cursor: pointer; padding: 2px 8px; background: var(--bg2); font-weight: 600; list-style-position: inside; }
+.node > summary:hover { color: var(--accent); }
+.node > :not(summary) { margin: 8px 12px 10px 26px; }
+.node p, .node li { max-width: 76ch; }
+.node p code, .node li code, .tip code { background: var(--bg2); padding: 0 4px; border-radius: 2px; }
+.node ol, .node ul { padding-left: 20px; }
+.node li { margin: 3px 0; }
+.cmd { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 8px; }
+.cmd code { flex: 1 1 24ch; min-width: 0; padding: 3px 8px; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg3); border: 1px solid var(--line); border-radius: 3px; }
+.cmd.shown code { border-color: var(--accent); }
+.cmd button, .fields button { border: 1px solid var(--line2); border-radius: 3px; background: none; padding: 3px 9px; color: var(--text); font-size: 13px; }
+.cmd button:hover, .fields button:hover { border-color: var(--accent); color: var(--accent); }
+.run, .copy { display: none; }   /* need scripts */
+table { border-collapse: collapse; font-size: 13.5px; }
+th, td { text-align: left; vertical-align: top; padding: 3px 16px 3px 0; border-bottom: 1px solid var(--line); }
+th { font-weight: 600; color: var(--text2); }
+td:first-child { font-family: var(--mono); }
+td { max-width: 62ch; }
+tr.hit td { background: var(--good); }
+.hex { font-size: 13.5px; line-height: 1.6; overflow-x: auto; }
+.check { display: flex; gap: 10px; padding: 3px 0; max-width: 76ch; }
+.progress { color: var(--text2); }
+
+/* bytes */
+.about { padding: 8px 14px 0; }
+.about p { margin: 0 0 4px; max-width: 76ch; }
+.about .line { font: 13.5px/1.5 var(--mono); overflow-wrap: anywhere; }
+.dump { margin: 8px 14px; font: 14px/1.6 var(--mono); white-space: pre; overflow-x: auto; }
+.dump i { font-style: normal; color: var(--text3); }
+.dump mark { background: var(--mark); color: var(--on-mark); }
+.dump.one mark:not(.hot) { background: none; color: inherit; box-shadow: inset 0 -1px 0 var(--mark); }
+.fields { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 14px 12px; }
+.fields button { font-family: var(--mono); }
+.fields button[aria-pressed=true] { background: var(--mark); color: var(--on-mark); border-color: var(--mark); }
+.out { margin: 8px 14px 12px; font-size: 13px; line-height: 1.5; overflow-x: auto; }
+
+.status { display: flex; flex-wrap: wrap; gap: 2px 24px; padding: 4px 14px; background: var(--bg2); border-top: 1px solid var(--line2); color: var(--text2); font-size: 13px; }
+.status .by { margin-left: auto; }
+
+/* With scripts on, the page becomes the three-pane window. Without, everything above reads top to bottom. */
+.app body { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+.app main { flex: 1; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) minmax(0, 1.05fr); }
+.app .list { overflow: auto; scroll-padding-top: 26px; }
+.app .list h2, .app .list .tip, .app .list .body { display: none; }
+.app .panes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border-top: 4px solid var(--bg2); min-height: 0; }
+.app .panes.wide { grid-template-columns: minmax(0, 1fr); }
+.app .panes.wide #bytes { display: none; }
+.app .pane { overflow: auto; min-width: 0; }
+.app #bytes { border-left: 4px solid var(--bg2); }
+.app .pane .body { padding: 0 0 12px; }
+.app .run, .app .copy { display: inline-block; }
+.title { margin: 0; padding: 7px 8px 7px; font: 700 16px/1.35 var(--sans); display: flex; gap: 12px; align-items: baseline; }
+.title span { font-weight: 400; font-size: 13.5px; color: var(--text2); }
+.title button { display: none; }
+
+@media (max-width: 900px) {
+  .top { gap: 12px; } .links { gap: 12px; }
+  .row { grid-template-columns: 4ch minmax(0, 1fr) auto; padding: 5px 12px; border-bottom: 1px solid var(--line); }
+  .row .i { order: 1; white-space: normal; font-family: var(--sans); font-size: 14.5px; } .row .p { order: 2; } .row .f { order: 3; grid-column: 2 / -1; opacity: .85; } .row .k, .cols { display: none; }
+  .row .no { order: 0; }
+  .status .by { display: none; }
+  /* phones and narrow windows: the open entry covers the list until you go back */
+  .app main { grid-template-rows: minmax(0, 1fr); }
+  .app .panes { position: absolute; inset: 0; z-index: 10; display: block; overflow: auto; background: var(--bg); border: 0; }
+  .app .panes:not(.open) { display: none; }
+  .app .pane { overflow: visible; }
+  .app #bytes { border-left: 0; border-top: 4px solid var(--bg2); }
+  .title { position: sticky; top: 0; background: var(--bg); z-index: 1; padding: 10px 12px; flex-wrap: wrap; }
+  .title button { display: block; order: -1; width: fit-content; border: 1px solid var(--line2); border-radius: 3px; background: none; padding: 3px 12px; font: 14px var(--sans); }
+  .node > :not(summary) { margin-left: 14px; }
+  .node table { display: block; overflow-x: auto; }
+}
+@media print {
+  .controls, .links, [data-tonk-theme], .cmd button, .tabs { display: none !important; }
+  .row { color: #000 !important; background: none !important; font-weight: 600; }
+}
