@@ -1,0 +1,10 @@
+[
+  "Record capture facts first: duration, packet count, sensor position, timestamp precision, and any drops (`capinfos`). Hash the file and work on a copy.",
+  "Read the protocol hierarchy before any single packet. Unexpected protocols are often the finding.",
+  "Rank conversations by bytes and by packets. Note external hosts and any long-lived flows.",
+  "Run expert information and filter `tcp.analysis.flags`. Retransmission storms, resets, and zero windows often mark the real problem.",
+  "Pivot on one conversation with `tcp.stream`. Read the handshake, the first payload, and the teardown style.",
+  "Extract fields to CSV for timing, sizing, and naming analysis outside Wireshark.",
+  "Write findings as observable facts: frame numbers, UTC timestamps, addresses, and the exact filter that reproduces each one.",
+  "Cross-check Zeek logs (join on `uid`) and Suricata alerts (`sid`) before calling anything malicious."
+]
