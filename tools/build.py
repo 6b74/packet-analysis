@@ -7,8 +7,8 @@ get ?v=<content hash> so a deploy never pairs new markup with a cached old
 stylesheet or script.
 
 The page then needs no fetch(): it opens from file://, browser find works before
-any script runs, and assets/site.js only adds copy buttons, search and checklist
-state on top of the static markup.
+any script runs, and reads top to bottom with scripts off. assets/site.js turns the
+same markup into the three-pane view.
 
 Usage:
   python3 tools/build.py          rewrite index.html
@@ -36,148 +36,151 @@ def e(text):
     return escape(str(text), quote=True)
 
 
-def code_line(text):
-    return ('<div class="cmd"><code>' + e(text) + '</code>'
+def slug(text, seen):
+    base = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:60]
+    name, n = base, 2
+    while name in seen:
+        name, n = "%s-%d" % (base, n), n + 1
+    seen.add(name)
+    return name
+
+
+def code_line(text, lang=""):
+    return ('<div class="cmd"' + (' data-lang="%s"' % lang if lang else "") + '><code>' + e(text) + '</code>'
             '<button type="button" class="copy" aria-label="Copy to clipboard">copy</button></div>')
 
 
+def node(label, inner):
+    """One branch of the details pane. Native <details>, so it folds without a script."""
+    return '<details class="node" open><summary>' + e(label) + "</summary>" + inner + "</details>" if inner else ""
+
+
 def runnable(f):
-    return "<" not in f  # placeholders such as <suspect> are prose, not filters
+    return not re.search(r"<\w+>", f)  # placeholders such as <suspect> are prose, not filters
 
 
-# Column proportions per table family, so every table of a family shares one grid.
-GRIDS = {
-    "ref": (22, 42, 36),      # Goal / Filter or Command / Note
-    "anchor": (20, 26, 54),   # anchors and Zeek/Suricata: short field, long meaning
-    "pattern": (20, 34, 46),  # Pattern / Indicators / Start here
-}
-
-
-def table(columns, rows, grid):
-    cols = "".join('<col style="width:%d%%">' % w for w in GRIDS[grid])
+def table(columns, rows):
     head = "".join("<th>" + e(c) + "</th>" for c in columns)
-    body = "\n".join('<tr class="entry">' + "".join("<td>" + cell + "</td>" for cell in r) + "</tr>"
-                     for r in rows)
-    return ('<table class="grid-' + grid + '"><colgroup>' + cols + "</colgroup><thead><tr>" + head +
-            "</tr></thead><tbody>\n" + body + "\n</tbody></table>")
+    body = "\n".join("<tr>" + "".join("<td>" + e(c) + "</td>" for c in r) + "</tr>" for r in rows)
+    return "<table><thead><tr>" + head + "</tr></thead><tbody>\n" + body + "\n</tbody></table>"
 
 
-def grouped(items):
-    order, groups = [], {}
-    for it in items:
-        g = it.get("group") or "General"
-        if g not in groups:
-            groups[g] = []
-            order.append(g)
-        groups[g].append(it)
-    return [(g, groups[g]) for g in order]
+# What the Protocol column says, and which Wireshark coloring rule the row borrows (site.css).
+PROTO = {"Stream and noise": "Any", "Primitives": "Any", "TCP flags": "TCP", "IP header": "IP", "UDP and DNS": "DNS", "Identity and file sharing": "Auth, files",
+         "VLAN tagged traffic": "VLAN", "Services": "Services"}
+COLOR = {"TCP": "tcp", "UDP": "udp", "DNS": "udp", "DHCP": "udp", "HTTP": "http", "TLS": "tls", "ICMP": "icmp", "ARP": "arp", "Auth, files": "smb",
+         "Services": "smb"}
 
 
-def render_filters(items):
-    out = []
-    for name, entries in grouped(items):
-        rows = [[e(it["goal"]), "".join(code_line(f) for f in it["filters"]), e(it.get("note", ""))]
-                for it in entries]
-        out.append("<h3>" + e(name) + "</h3>\n" + table(["Goal", "Filter", "Note"], rows, "ref"))
-    return "\n".join(out)
+def protocol(group, text):
+    if group in ("TCP and UDP header", "Payload offsets"):
+        return "UDP" if text.startswith("udp") else "TCP"
+    if group == "DNS and other UDP":
+        return "DNS" if "port 53 " in text + " " else "UDP"
+    if group == "ICMP and ARP":
+        return "ARP" if text.startswith("arp") else "ICMP"
+    return PROTO.get(group, group)
 
 
-def render_commands(items):
-    out = []
-    for name, entries in grouped(items):
-        rows = [[e(it["goal"]), code_line(it["command"]), e(it.get("note", ""))] for it in entries]
-        out.append("<h3>" + e(name) + "</h3>\n" + table(["Goal", "Command", "Note"], rows, "ref"))
-    return "\n".join(out)
+class Pages:
+    """Every entry is one numbered row, in the order the sections are built."""
+    def __init__(self):
+        self.n, self.ids = 0, set(KINDS)
+
+    def entry(self, kind, proto, color, title, shown, body, ident=None):
+        self.n += 1
+        ident = ident or slug(title, self.ids)
+        self.ids.add(ident)
+        return ('<li class="pkt c-%s" id="%s" data-kind="%s"><a class="row" href="#%s"><span class="no">%d</span><span class="k">%s</span>'
+                '<span class="p">%s</span><span class="i">%s</span><code class="f">%s</code></a><div class="body">%s</div></li>'
+                % (color, e(ident), kind, e(ident), self.n, e(KINDS[kind]), e(proto), e(title), e(shown), body))
+
+    def filters(self, kind, lang, items):
+        out = []
+        for it in items:
+            proto = protocol(it["group"], it["filters"][0])
+            body = node(KINDS[kind], "".join(code_line(f, lang) for f in it["filters"])) + node("Notes", "<p>%s</p>" % e(it["note"]) if it.get("note") else "")
+            out.append(self.entry(kind, proto, COLOR.get(proto, "ip"), it["goal"], it["filters"][0], body))
+        return "\n".join(out)
+
+    def commands(self, items):
+        out = []
+        for it in items:
+            tool = re.search(r"\b(tshark|tcpdump|editcap|mergecap|capinfos)\b", it["command"])
+            body = node("Command", code_line(it["command"], "command")) + node("Notes", "<p>%s</p>" % e(it["note"]) if it.get("note") else "")
+            out.append(self.entry("tshark", tool[1] if tool else "shell", "cmd", it["goal"], it["command"], body))
+        return "\n".join(out)
+
+    def patterns(self, patterns):
+        out = []
+        for p in patterns:
+            tid, link = "", ""
+            if p.get("tonk"):
+                page, tid = p["tonk"]["page"], p["tonk"]["technique"]
+                if page not in TONK_PAGES:
+                    raise SystemExit("patterns.json: unknown TONK NET page %r for %s" % (page, p["pattern"]))
+                link = '<p><a href="%s%s.html#%s" target="_blank" rel="noopener">Hunt %s on TONK NET</a></p>' % (TONK_NET, e(page), e(tid), e(tid))
+            elif p.get("attack"):
+                tid = p["attack"]
+                if not re.match(r"^T\d{4}(\.\d{3})?$", tid):
+                    raise SystemExit("patterns.json: bad ATT&CK id %r for %s" % (tid, p["pattern"]))
+                link = ('<p><a href="https://attack.mitre.org/techniques/%s/" target="_blank" rel="noopener">%s on MITRE ATT&amp;CK</a> (no TONK NET row yet)</p>'
+                        % (e(tid.replace(".", "/")), e(tid)))
+            body = (node("Indicators", "<p>%s</p>" % e(p["indicators"])) + node("Start here", "".join(code_line(f, "display") for f in p["filters"])
+                    + ("<p>%s</p>" % e(p["action"]) if p.get("action") else "")) + node("Technique", link))
+            out.append(self.entry("patterns", tid or "Anomaly", "bad", p["pattern"], p["filters"][0], body))
+        return "\n".join(out)
+
+    def headers(self, tables):
+        return "\n".join(self.entry("headers", "Zeek, Suricata" if t["title"] == ZEEK_TABLE else "Table", "ref", t["title"], ", ".join(r[0] for r in t["rows"]),
+                                    node("Reference", table(t["columns"], t["rows"])),
+                                    "zeek" if t["title"] == ZEEK_TABLE else None) for t in tables)
+
+    def notes(self, concepts, workflow, checklist):
+        steps = "<ol>" + "".join("<li>" + re.sub(r"`([^`]+)`", lambda m: "<code>" + e(m[1]) + "</code>", e(x)) + "</li>" for x in workflow) + "</ol>"
+        out = [self.entry("concepts", "Workflow", "ref", "Triage workflow", "capinfos, hierarchy, conversations, pivot, write up", node("Steps", steps), "workflow")]
+        for c in concepts:
+            body = node("Explanation", ('<pre class="hex" aria-label="Hex dump">' + e(c["hex"]) + "</pre>" if c.get("hex") else "") + "".join("<p>" + e(p) + "</p>" for p in c["body"]))
+            body += node("Look for", "<ul>" + "".join("<li>" + e(x) + "</li>" for x in c["look_for"]) + "</ul>" if c.get("look_for") else "")
+            shown = []
+            for key, label, lang in (("filters", "Display filters", "display"), ("bpf", "Capture filters", "bpf")):
+                items = [f for f in c.get(key, []) if runnable(f)]
+                shown += items
+                body += node(label, "".join(code_line(f, lang) for f in items))
+            out.append(self.entry("concepts", "Concept", "ref", c["title"], shown[0] if shown else "", body, c["id"]))
+        checks = "".join('<div class="check"><input type="checkbox" id="chk-%s"><label for="chk-%s">%s</label></div>' % (e(i["id"]), e(i["id"]), e(i["text"])) for i in checklist)
+        out.append(self.entry("concepts", "Checklist", "ref", "Core analysis skills", "Tick off what you can do from memory",
+                              node("Skills", '<p class="progress" id="progress"></p>' + checks + "<p>Progress is saved in this browser only.</p>"), "checklist"))
+        return "\n".join(out)
 
 
-def render_concepts(concepts):
-    """First concept is shown open; the rest are native <details> so every title
-    stays scannable. Search in site.js opens a collapsed one when it matches."""
-    out = []
-    for n, c in enumerate(concepts):
-        inner = []
-        if c.get("hex"):
-            inner.append('<pre class="hex" aria-label="Hex dump">' + e(c["hex"]) + "</pre>")
-        inner += ["<p>" + e(p) + "</p>" for p in c["body"]]
-        if c.get("look_for"):
-            inner.append('<p class="note">Look for:</p><ul class="look">' +
-                         "".join("<li>" + e(x) + "</li>" for x in c["look_for"]) + "</ul>")
-        for key, label in (("filters", "Display filters"), ("bpf", "BPF")):
-            items = [f for f in c.get(key, []) if runnable(f)]
-            if items:
-                inner.append('<p class="note">' + label + ":</p>" + "".join(code_line(f) for f in items))
-        if n == 0:
-            out.append('<article class="card entry" id="' + e(c["id"]) + '">\n<h3>' + e(c["title"]) + "</h3>\n" +
-                       "\n".join(inner) + "\n</article>")
-        else:
-            out.append('<details class="card entry" id="' + e(c["id"]) + '">\n<summary><h3>' + e(c["title"]) +
-                       "</h3></summary>\n" + "\n".join(inner) + "\n</details>")
-    return "\n".join(out)
-
-
-def render_headers(tables):
-    return "\n".join("<h3>" + e(t["title"]) + "</h3>\n" +
-                     table(t["columns"], [[e(c) for c in r] for r in t["rows"]], "anchor")
-                     for t in tables if t["title"] != ZEEK_TABLE)
-
-
-def render_zeek(tables):
-    return "\n".join(table(t["columns"], [[e(c) for c in r] for r in t["rows"]], "anchor")
-                     for t in tables if t["title"] == ZEEK_TABLE)
-
-
+# section id -> (name in the Type column)
+KINDS = {"wireshark": "Display filter", "bpf": "Capture filter", "tshark": "Command", "patterns": "Attack", "headers": "Header", "concepts": "Note"}
 TONK_NET = "https://tonk.6b74.dev/net/"
 TONK_PAGES = {"recon", "initial_access", "discovery", "lateral", "credential", "collection", "c2", "exfil", "impact", "cloud", "ics"}
 
 
-def render_patterns(patterns):
-    rows = []
-    for p in patterns:
-        name = e(p["pattern"])
-        if p.get("tonk"):
-            page, tid = p["tonk"]["page"], p["tonk"]["technique"]
-            if page not in TONK_PAGES:
-                raise SystemExit("patterns.json: unknown TONK NET page %r for %s" % (page, p["pattern"]))
-            name += ('<a class="tonk-ref" href="%s%s.html#%s" target="_blank" rel="noopener" '
-                     'title="Hunt %s on TONK NET">%s &#8599;</a>' % (TONK_NET, e(page), e(tid), e(tid), e(tid)))
-        elif p.get("attack"):
-            tid = p["attack"]
-            if not re.match(r"^T\d{4}(\.\d{3})?$", tid):
-                raise SystemExit("patterns.json: bad ATT&CK id %r for %s" % (tid, p["pattern"]))
-            path = tid.replace(".", "/")
-            name += ('<a class="tonk-ref" href="https://attack.mitre.org/techniques/%s/" target="_blank" rel="noopener" '
-                     'title="%s on MITRE ATT&amp;CK (no TONK NET row yet)">%s &#8599;</a>' % (e(path), e(tid), e(tid)))
-        cell = "".join(code_line(f) for f in p["filters"])
-        if p.get("action"):
-            cell += '<span class="note">' + e(p["action"]) + "</span>"
-        rows.append([name, e(p["indicators"]), cell])
-    return table(["Pattern", "Indicators", "Start here"], rows, "pattern")
-
-
-def render_checklist(items):
-    return "\n".join('<div class="check entry"><input type="checkbox" id="chk-' + e(i["id"]) + '">'
-                     '<label for="chk-' + e(i["id"]) + '">' + e(i["text"]) + "</label></div>"
-                     for i in items)
-
-
 def render_meta(meta):
     v = meta["verified_with"]
-    return e("Verified against tshark %s and tcpdump %s. Last verified %s." %
-             (v["tshark"], v["tcpdump"], meta["last_verified"]))
+    return e("Filters tested on tshark %s and tcpdump %s, %s" % (v["tshark"], v["tcpdump"], meta["last_verified"]))
+
+
+def render_matches(matches):
+    """Example packets, inline because a page opened from disk cannot fetch. < is escaped so no data can end the script."""
+    return '<script type="application/json" id="matches">' + json.dumps(matches, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c") + "</script>"
 
 
 def sections():
-    headers = load("headers.json")
+    p = Pages()
     return {
         "meta": render_meta(load("meta.json")),
-        "concepts": render_concepts(load("concepts.json")),
-        "wireshark": render_filters(load("wireshark.json")),
-        "bpf": render_filters(load("bpf.json")),
-        "tshark": render_commands(load("tshark.json")),
-        "headers": render_headers(headers),
-        "zeek": render_zeek(headers),
-        "patterns": render_patterns(load("patterns.json")),
-        "checklist": render_checklist(load("checklist.json")),
+        "wireshark": p.filters("wireshark", "display", load("wireshark.json")),
+        "bpf": p.filters("bpf", "bpf", load("bpf.json")),
+        "tshark": p.commands(load("tshark.json")),
+        "patterns": p.patterns(load("patterns.json")),
+        "headers": p.headers(load("headers.json")),
+        "concepts": p.notes(load("concepts.json"), load("workflow.json"), load("checklist.json")),
+        "matches": render_matches(load("matches.json")),
     }
 
 

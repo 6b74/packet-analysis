@@ -239,6 +239,11 @@ smb2_body = (9).to_bytes(2, "little") + bytes(2) + (0).to_bytes(2, "little") + (
 smb2 = smb2_hdr + smb2_body
 pkts.append(Ether(src=MAC_S, dst=MAC_C) / IP(src="10.1.1.20", dst=CLIENT) / TCP(sport=445, dport=51952, flags="PA", seq=1, ack=1) / Raw(len(smb2).to_bytes(4, "big") + smb2))
 
+# Fixed clock, so every run writes the same capture: one packet a millisecond, just before the beacons.
+for i, p in enumerate(pkts):
+    if not 1700000000 <= p.time <= 1700000300:
+        p.time = 1699999900 + i / 1000
+
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
 wrpcap(OUT, pkts)
 print(f"wrote {len(pkts)} packets to {OUT}")
