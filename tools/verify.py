@@ -6,6 +6,7 @@ Checks:
   bpf.json         each BPF expression compiles in tcpdump (-d, no capture needed)
   concepts.json    each filter in "filters" compiles in tshark
   tshark.json      each command starts with a known binary
+  matches.json     every filter has an example packet entry
 
 Filters that compile but match nothing in tools/sample/sample.pcap are reported
 as warnings, not failures: the sample is synthetic and not exhaustive.
@@ -14,6 +15,7 @@ Exit code 1 on any syntax failure. Requires tshark and tcpdump on PATH.
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -251,6 +253,20 @@ def main():
         binary = entry["command"].split()[0]
         if binary not in KNOWN_BINARIES:
             failures.append(f"tshark [{entry['goal']}] unknown binary: {binary}")
+
+    # Every filter needs its example packet baked in, with the same number of matches
+    baked = load("matches.json")
+    for lang, check, files in (("display", tshark_check, ("wireshark.json", "patterns.json", "concepts.json")), ("bpf", bpf_check, ("bpf.json", "concepts.json"))):
+        for name in files:
+            for entry in load(name):
+                for f in entry.get("bpf" if (lang, name) == ("bpf", "concepts.json") else "filters", []):
+                    if re.search(r"<\w+>", f):
+                        continue
+                    checked += 1
+                    if f not in baked[lang]:
+                        failures.append(f"matches.json has no entry for {f}: run tools/make_matches.py, then tools/build.py")
+                    elif (baked[lang][f] or {"count": 0})["count"] != check(f)[1]:
+                        warnings.append(f"matches.json count differs on this tshark or tcpdump build: {f}")
 
     p_fail = precision()
     failures += p_fail
